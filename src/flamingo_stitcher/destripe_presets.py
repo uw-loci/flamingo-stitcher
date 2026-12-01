@@ -22,7 +22,6 @@ still goes through.
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -38,15 +37,10 @@ def _presets_path() -> Path:
 
 
 def _read_presets() -> Dict[str, dict]:
-    try:
-        p = _presets_path()
-        if p.is_file():
-            data = json.loads(p.read_text())
-            if isinstance(data, dict):
-                return data
-    except Exception as e:  # noqa: BLE001 - best-effort
-        logger.debug("Could not read destripe presets: %s", e)
-    return {}
+    from flamingo_stitcher.preference_files import read_json
+
+    data = read_json(_presets_path(), "destripe settings")
+    return data if isinstance(data, dict) else {}
 
 
 def _norm(microscope_name: Optional[str]) -> str:
@@ -90,9 +84,9 @@ def save_destripe_preset(
             "params": dict(params or {}),
             "direction": str(direction or "auto"),
         }
-        path = _presets_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(presets, indent=2))
+        from flamingo_stitcher.preference_files import write_json
+
+        write_json(_presets_path(), presets, "destripe settings")
         logger.info(f"Saved destripe settings for microscope '{microscope_name}'")
         return True
     except Exception as e:  # noqa: BLE001 - persistence is best-effort

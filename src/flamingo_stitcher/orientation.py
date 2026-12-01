@@ -304,17 +304,10 @@ def _user_presets_path() -> Path:
 
 
 def _read_user_presets() -> Dict[str, Dict]:
-    try:
-        import json
+    from flamingo_stitcher.preference_files import read_json
 
-        p = _user_presets_path()
-        if p.is_file():
-            data = json.loads(p.read_text())
-            if isinstance(data, dict):
-                return data
-    except Exception as e:  # noqa: BLE001 - best-effort
-        logger.debug("Could not read user orientation presets: %s", e)
-    return {}
+    data = read_json(_user_presets_path(), "tile orientations")
+    return data if isinstance(data, dict) else {}
 
 
 def save_microscope_orientation(
@@ -324,7 +317,7 @@ def save_microscope_orientation(
     if not microscope_name:
         return
     try:
-        import json
+        from flamingo_stitcher.preference_files import write_json
 
         presets = _read_user_presets()
         presets[str(microscope_name).strip().lower()] = {
@@ -332,9 +325,7 @@ def save_microscope_orientation(
             "reverse_x": bool(reverse_x),
             "reverse_y": bool(reverse_y),
         }
-        path = _user_presets_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(presets, indent=2))
+        write_json(_user_presets_path(), presets, "tile orientations")
         logger.info(
             "Saved tile orientation for '%s': %s (revX=%s revY=%s)",
             microscope_name,

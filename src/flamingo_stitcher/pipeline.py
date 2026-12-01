@@ -7522,20 +7522,24 @@ class StitchingPipeline:
                     from flamingo_stitcher.writers import imaris_writer
 
                     if not imaris_writer.is_available():
-                        self.logger.error(
+                        raise RuntimeError(
                             "Imaris writer unavailable: "
                             f"{imaris_writer.unavailable_reason()}"
                         )
-                    else:
-                        imaris_writer.write_imaris_streaming(
-                            data=stacked,
-                            output_path=ims_path,
-                            voxel_size_um=voxel_size_um,
-                            channel_names=channel_names,
-                            progress_callback=self._writer_progress,
-                        )
+                    imaris_writer.write_imaris_streaming(
+                        data=stacked,
+                        output_path=ims_path,
+                        voxel_size_um=voxel_size_um,
+                        channel_names=channel_names,
+                        progress_callback=self._writer_progress,
+                    )
                 except Exception as e:
+                    # 'imaris' is the sole requested format here, so a failure
+                    # means no usable output: raise it so the item is marked
+                    # failed rather than reported as a successful run (the
+                    # in-memory path already does).
                     self.logger.error(f"Imaris .ims write failed: {e}", exc_info=True)
+                    raise RuntimeError(f"Imaris .ims write failed: {e}") from e
             else:
                 self.logger.info(
                     f"Step 5: Computed {len(fused_channel_ids)} channels \u2192 "
@@ -12269,17 +12273,17 @@ class StitchingPipeline:
                 from flamingo_stitcher.writers import imaris_writer
 
                 if not imaris_writer.is_available():
-                    self.logger.error(
-                        f"  Imaris writer unavailable: {imaris_writer.unavailable_reason()}"
+                    raise RuntimeError(
+                        "Imaris writer unavailable: "
+                        f"{imaris_writer.unavailable_reason()}"
                     )
-                else:
-                    imaris_writer.write_imaris_from_array(
-                        stacked=stacked,
-                        output_path=ims_path,
-                        voxel_size_um=voxel_size_um,
-                        channel_names=channel_names,
-                        progress_callback=self._writer_progress,
-                    )
+                imaris_writer.write_imaris_from_array(
+                    stacked=stacked,
+                    output_path=ims_path,
+                    voxel_size_um=voxel_size_um,
+                    channel_names=channel_names,
+                    progress_callback=self._writer_progress,
+                )
             except Exception as e:
                 # 'imaris' is the sole requested format, so a failure here means
                 # no usable output — surface it so the item is marked failed

@@ -33,6 +33,21 @@ from .orientation import OrientationUnknownError
 from .pipeline import StitchingConfig, StitchingPipeline, discover_tiles
 
 
+# Spellings the command line has always accepted. The pipeline has no writer
+# branch for them, so passing them through wrote nothing and reported success.
+_OUTPUT_FORMAT_ALIASES = {"tiff": "ome-tiff", "ome-zarr": "ome-zarr-sharded"}
+
+
+def _resolve_output_format(value: str) -> str:
+    """The pipeline's name for a --output-format choice."""
+    resolved = _OUTPUT_FORMAT_ALIASES.get(value, value)
+    if resolved != value:
+        logging.getLogger(__name__).info(
+            "--output-format %s is written as %s.", value, resolved
+        )
+    return resolved
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The CLI surface, separated from running it so tests can inspect defaults.
 
@@ -667,7 +682,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-format",
         choices=["tiff", "ome-zarr", "ome-zarr-sharded", "ome-tiff", "both"],
         default="ome-zarr-sharded",
-        help="Output format (default: ome-zarr-sharded)",
+        help=(
+            "Output format (default: ome-zarr-sharded). 'tiff' means ome-tiff "
+            "and 'ome-zarr' means ome-zarr-sharded."
+        ),
     )
     output_group.add_argument(
         "--package-ozx",
@@ -934,7 +952,7 @@ def main():
         depth_attenuation=args.depth_attenuation,
         depth_attenuation_mu=args.depth_attenuation_mu,
         reg_channel=args.reg_channel,
-        output_format=args.output_format,
+        output_format=_resolve_output_format(args.output_format),
         package_ozx=args.package_ozx,
         zarr_compression=args.zarr_compression,
         zarr_use_tensorstore=args.use_tensorstore,

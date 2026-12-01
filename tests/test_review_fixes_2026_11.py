@@ -81,3 +81,21 @@ def test_the_time_estimate_counts_separate_light_paths():
 
     merged, split = seconds(False), seconds(True)
     assert sum(split.values()) > sum(merged.values())
+
+
+@pytest.mark.parametrize("choice", ["tiff", "ome-zarr", "ome-zarr-sharded", "ome-tiff", "both"])
+def test_every_cli_output_format_is_one_the_pipeline_writes(choice):
+    """'tiff' and 'ome-zarr' were accepted but had no writer: no output, no error."""
+    from flamingo_stitcher.__main__ import _resolve_output_format
+
+    written = {"ome-zarr-sharded", "ome-zarr-v2", "ome-tiff", "both", "imaris"}
+    assert _resolve_output_format(choice) in written
+
+
+def test_an_imaris_failure_in_streaming_mode_raises():
+    """The in-memory path raised; streaming only logged and reported success."""
+    import inspect
+
+    src = inspect.getsource(pipeline.StitchingPipeline)
+    assert 'Imaris .ims write failed' in src
+    assert src.count('raise RuntimeError(f"Imaris .ims write failed: {e}") from e') == 2

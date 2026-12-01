@@ -34,7 +34,6 @@ guards against.
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -435,13 +434,10 @@ def seen_path() -> Path:
 
 
 def _read_seen() -> set:
-    try:
-        path = seen_path()
-        if not path.is_file():
-            return set()
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as e:  # noqa: BLE001 - a convenience list must never fail
-        logger.debug("Could not read seen microscopes: %s", e)
+    from flamingo_stitcher.preference_files import read_json
+
+    data = read_json(seen_path(), "list of seen microscopes")
+    if data is None:
         return set()
     if isinstance(data, dict):  # tolerate {"microscopes": [...]}
         data = data.get("microscopes", [])
@@ -469,11 +465,9 @@ def remember_microscope(microscope_name: Optional[str]) -> bool:
         if name in seen:
             return False
         seen.add(name)
-        path = seen_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(sorted(seen), indent=2), encoding="utf-8"
-        )
+        from flamingo_stitcher.preference_files import write_json
+
+        write_json(seen_path(), sorted(seen), "list of seen microscopes")
         return True
     except Exception as e:  # noqa: BLE001
         logger.debug("Could not remember microscope %r: %s", microscope_name, e)
@@ -496,32 +490,27 @@ def known_microscopes() -> List[str]:
 
 
 def _read_all() -> Dict[str, dict]:
-    try:
-        p = profiles_path()
-        if p.is_file():
-            data = json.loads(p.read_text())
-            if isinstance(data, dict):
-                entries = data.get("profiles")
-                if isinstance(entries, dict):
-                    return entries
-                # A bare mapping is the pre-version layout; accept it.
-                if "version" not in data:
-                    return data
-    except Exception as e:  # noqa: BLE001 - best-effort
-        logger.debug("Could not read scope profiles: %s", e)
+    from flamingo_stitcher.preference_files import read_json
+
+    data = read_json(profiles_path(), "microscope profiles")
+    if isinstance(data, dict):
+        entries = data.get("profiles")
+        if isinstance(entries, dict):
+            return entries
+        # A bare mapping is the pre-version layout; accept it.
+        if "version" not in data:
+            return data
     return {}
 
 
 def _write_all(entries: Dict[str, dict]) -> bool:
     try:
-        p = profiles_path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(
-            json.dumps(
-                {"version": PROFILE_VERSION, "profiles": entries},
-                indent=2,
-                sort_keys=True,
-            )
+        from flamingo_stitcher.preference_files import write_json
+
+        write_json(
+            profiles_path(),
+            {"version": PROFILE_VERSION, "profiles": entries},
+            "microscope profiles",
         )
         return True
     except Exception as e:  # noqa: BLE001 - never interrupt a run
