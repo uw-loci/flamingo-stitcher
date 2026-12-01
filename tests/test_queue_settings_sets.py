@@ -155,3 +155,79 @@ def test_new_microscope_does_not_inherit_a_typed_frame_size(dialog, tmp_path):
     d._add_path_to_queue(tmp_path / "liara_d")  # joins liara's Set B, not A
     assert d._queue[3]["set"] == "B"
     assert d._queue[3]["config"].frame_width is None
+
+
+# --- A microscope's saved settings must survive showing a queue row ----------------
+
+
+def _run_row(d, monkeypatch, row):
+    """Start a row's worker with a stand-in and return the config it received."""
+    import flamingo_stitcher.worker as worker_mod
+
+    seen = {}
+
+    class FakeWorker:
+        def __init__(self, config, **kw):
+            seen["config"] = config
+            for sig in ("progress", "log_message", "completed", "error",
+                        "memory_warning", "finished"):
+                setattr(self, sig, type("S", (), {"connect": lambda *_: None})())
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(worker_mod, "StitchingWorker", FakeWorker)
+    d._batch_config = d._build_config()
+    d._start_item_worker(d._queue[row], str(d._queue[row]["path"]))
+    return seen["config"]
+
+
+@pytest.fixture
+def profile_dialog(dialog, monkeypatch):
+    """The dialog, with n7 carrying a saved profile that differs from the defaults."""
+    from flamingo_stitcher import scope_profiles
+
+    def resolve(path):
+        name = "liara" if "liara" in str(path) else "n7"
+        values = {"quality_threshold": 0.9, "max_registration_shift_um": 33.0}
+        return name, "6.2", values, "profile n7|6.2"
+
+    monkeypatch.setattr(scope_profiles, "resolve_for_acquisition", resolve)
+    return dialog
+
+
+def test_a_saved_profile_survives_selecting_a_row(profile_dialog, monkeypatch):
+    d = profile_dialog
+    _select(d, 0)  # adding a folder selects its row, so this is the normal path
+    cfg = _run_row(d, monkeypatch, 1)
+    assert cfg.quality_threshold == pytest.approx(0.9)
+    assert cfg.max_registration_shift_um == pytest.approx(33.0)
+
+
+def test_a_loaded_configuration_survives_selecting_another_row(profile_dialog, monkeypatch):
+    from flamingo_stitcher.pipeline import StitchingConfig, serialize_stitching_config
+
+    d = profile_dialog
+    loaded = StitchingConfig.with_yaml_defaults()
+    loaded.min_registered_seam_frac = 0.37  # a widgetless field, set by a file
+    d._apply_stitching_config(serialize_stitching_config(loaded))
+    assert d._loaded_config_overrides.get("min_registered_seam_frac") == pytest.approx(0.37)
+    _select(d, 0)
+    _select(d, 1)  # showing rows must not drop what the file set
+    assert d._loaded_config_overrides.get("min_registered_seam_frac") == pytest.approx(0.37)
+
+
+def test_solve_tolerance_and_z_spacing_are_not_carried_as_overrides(dialog):
+    """Both have a control. Read with cfg.get alone they also became overrides,
+    which outrank the control, so every row ran with the last-loaded row's values."""
+    from flamingo_stitcher.pipeline import StitchingConfig, serialize_stitching_config
+
+    d = dialog
+    cfg = serialize_stitching_config(StitchingConfig.with_yaml_defaults())
+    cfg["global_opt_abs_tol"] = 4.0
+    cfg["registration_z_spacing_um"] = 20.0
+    d._apply_stitching_config(cfg)
+    overrides = getattr(d, "_loaded_config_overrides", {})
+    assert "global_opt_abs_tol" not in overrides
+    assert "registration_z_spacing_um" not in overrides
+    assert d._solve_tol_spin.value() == pytest.approx(4.0)

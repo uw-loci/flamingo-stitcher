@@ -852,7 +852,10 @@ def rough_phase_seconds(tiles, config) -> Dict[str, float]:
         in_bytes += float(t.n_planes) * fw * fh * 2.0 * n_illum * n_channels
     load_seconds = in_bytes / (_ROUGH_LOAD_MBPS * 1e6)
     overhead = _ROUGH_S_PER_TILE_CH * n_tiles * n_channels
-    separate = str(getattr(config, "illumination_fusion", "max") or "max") == "separate"
+    # The GUI's 'Separate' is stored as split_illumination, not as a fusion method.
+    separate = bool(getattr(config, "split_illumination", False)) or (
+        str(getattr(config, "illumination_fusion", "max") or "max") == "separate"
+    )
     load_register = (load_seconds + overhead) * (
         _ROUGH_SEPARATE_ILLUM_FACTOR if separate else 1.0
     )
@@ -5187,7 +5190,7 @@ def downsample_volume(
     return out
 
 
-def _lazy_stack_channels(channel_arrays: list) -> "dask.array.Array":
+def _lazy_stack_channels(channel_arrays: list) -> "Any":
     """Lazily stack per-channel dask arrays into (C, Z, Y, X).
 
     Pads shapes if they differ slightly (rounding differences between channels).
@@ -5431,6 +5434,8 @@ class StitchingPipeline:
             mem_est.get("streaming_gb" if use_streaming else "in_memory_gb", 0.0)
         )
         try:
+            from flamingo_stitcher.config_loader import get_stitching_value
+
             margin = float(
                 get_stitching_value("memory", "watchdog_margin", default=1.5)
             )
@@ -6765,6 +6770,7 @@ class StitchingPipeline:
         cheap regardless of the configured full-res downsample. The
         original config values are restored before return.
         """
+        import gc
         import shutil
         import tempfile
 
@@ -7863,7 +7869,11 @@ class StitchingPipeline:
         # cheaper (fewer voxels + smaller PSF) but lower quality, since the PSF
         # blur is estimated/removed at reduced resolution. Off by default.
         if self.config.deconvolution_enabled and _deconv_fast and not shape_only:
-            volume = self._deconvolve_tile(volume, tile)
+            volume = self._deconvolve_tile(
+                volume, tile,
+                downsample_xy=self.config.downsample_xy,
+                downsample_z=self.config.downsample_z,
+            )
 
         # Per-tile camera→stage orientation. Reorient each tile's pixels so its
         # content axes align with the stage axes BEFORE placement — otherwise
@@ -12842,8 +12852,19 @@ class StitchingPipeline:
                 data = sim.data.compute()
             tifffile.imwrite(str(path), data)
 
-    def _deconvolve_tile(self, volume: np.ndarray, tile: RawTileInfo) -> np.ndarray:
-        """Apply GPU deconvolution to a single tile."""
+    def _deconvolve_tile(
+        self,
+        volume: np.ndarray,
+        tile: RawTileInfo,
+        downsample_xy: int = 1,
+        downsample_z: int = 1,
+    ) -> np.ndarray:
+        """Apply GPU deconvolution to a single tile.
+
+        ``downsample_xy``/``downsample_z`` are the factors already applied to
+        ``volume`` ('fast' deconvolution runs after downsampling). The PSF is built
+        at the volume's own voxel size, so the native sizes are scaled by them.
+        """
         try:
             from flamingo_stitcher.deconvolution import (
                 DeconvolutionConfig,
@@ -12869,7 +12890,10 @@ class StitchingPipeline:
                 f"{self.config.deconvolution_iterations} iterations)..."
             )
             return deconvolve_tile(
-                volume, decon_config, self.config.pixel_size_um, z_step_um
+                volume,
+                decon_config,
+                self.config.pixel_size_um * max(1, int(downsample_xy)),
+                z_step_um * max(1, int(downsample_z)),
             )
         except ImportError as e:
             self.logger.warning(f"    Deconvolution skipped: {e}")

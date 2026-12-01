@@ -431,7 +431,7 @@ def render(
     del g8
 
     def _blend(r0, c0, r1, c1, colour, alpha, mask=None):
-        reg = rgb[r0:r1, c0:c1]
+        reg = rgb[r0:r1, c0:c1]  # noqa: F821 - `rgb` is a closure over the drawing below; it is only called before `del rgb`
         mixed = (reg.astype(np.float32) * (1 - alpha)
                  + np.asarray(colour, np.float32) * alpha).astype(np.uint8)
         if mask is None:

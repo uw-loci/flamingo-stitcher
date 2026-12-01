@@ -4098,7 +4098,9 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         if has("registration_binning"):
             self._set_registration_binning(cfg["registration_binning"])
             applied += 1
-        if cfg.get("global_opt_abs_tol") is not None:
+        # has() so the field counts as consumed here: read with cfg.get alone it
+        # also leaked into the overrides, where it outranked the widget.
+        if has("global_opt_abs_tol") and cfg["global_opt_abs_tol"] is not None:
             try:
                 self._solve_tol_spin.setValue(float(cfg["global_opt_abs_tol"]))
                 applied += 1
@@ -4106,7 +4108,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
                 pass
         # After the dict, so a file that has both keeps its explicit spacing
         # rather than the dict's older "z" reading.
-        if cfg.get("registration_z_spacing_um") is not None:
+        if has("registration_z_spacing_um") and cfg["registration_z_spacing_um"] is not None:
             self._set_registration_z_spacing(cfg["registration_z_spacing_um"])
             applied += 1
 
@@ -4211,8 +4213,14 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
             else:
                 self._psf_path_unavailable = str(psf)
 
-        self._loaded_config_overrides = overrides
-        applied += len(overrides)
+        # Showing a queue row's settings is not loading a configuration. The row's
+        # own config has no value for the fields no control owns (they are
+        # resolved at run time from the microscope's profile), so replacing the
+        # overrides here would set every profile value back to its default and
+        # drop whatever the user loaded from a file.
+        if not getattr(self, "_loading_row_settings", False):
+            self._loaded_config_overrides = overrides
+            applied += len(overrides)
 
         # A shared config can re-check options whose backend is missing on this
         # box (e.g. Destripe with pystripe absent); re-gate so those clear.
@@ -6556,8 +6564,6 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         discovered queue item, then open a napari viewer for threshold
         picking. The chosen thresholds are written back into the panel.
         """
-        from PyQt5.QtCore import QThread
-
         from flamingo_stitcher.pipeline import StitchingPipeline
 
         if not _napari_available():
