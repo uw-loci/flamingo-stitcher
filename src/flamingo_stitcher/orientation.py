@@ -414,6 +414,33 @@ def stripe_axis_in_camera_frame(
     return axis
 
 
+def resolve_tile_orientation_with_source(
+    acquisition_dir: Path,
+) -> Tuple[Optional["TileOrientation"], Optional[str]]:
+    """``(orientation, source)`` for an acquisition, by microscope name.
+
+    ``source`` is ``"saved"`` (chosen with 'Use for stitching' or --tile-
+    orientation and kept for this microscope), ``"bundled"`` (the YAML presets
+    that ship with the program) or None when there is no choice for this system.
+    """
+    name = read_microscope_name(acquisition_dir)
+    if not name:
+        return None, None
+    key = name.strip().lower()
+    user = _read_user_presets().get(key)
+    if isinstance(user, dict) and user.get("tile_orientation"):
+        return (
+            TileOrientation(
+                name=str(user["tile_orientation"]).strip().lower(),
+                reverse_x=bool(user.get("reverse_x", False)),
+                reverse_y=bool(user.get("reverse_y", False)),
+            ),
+            "saved",
+        )
+    bundled = _load_yaml_preset_objects().get(key)
+    return (bundled, "bundled") if bundled is not None else (None, None)
+
+
 def resolve_tile_orientation(acquisition_dir: Path) -> Optional["TileOrientation"]:
     """Full orientation for an acquisition, by microscope name.
 
@@ -421,18 +448,7 @@ def resolve_tile_orientation(acquisition_dir: Path) -> Optional["TileOrientation
     (name + reverse flags) > None (caller keeps the configured default). None
     means "no saved choice for this system".
     """
-    name = read_microscope_name(acquisition_dir)
-    if not name:
-        return None
-    key = name.strip().lower()
-    user = _read_user_presets().get(key)
-    if isinstance(user, dict) and user.get("tile_orientation"):
-        return TileOrientation(
-            name=str(user["tile_orientation"]).strip().lower(),
-            reverse_x=bool(user.get("reverse_x", False)),
-            reverse_y=bool(user.get("reverse_y", False)),
-        )
-    return _load_yaml_preset_objects().get(key)
+    return resolve_tile_orientation_with_source(acquisition_dir)[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -992,16 +1008,73 @@ def _draw_label(canvas: np.ndarray, text: str, cy: int, cx: int, scale: int) -> 
         x += adv * scale
 
 
-def _guess_pixel_size_um(acquisition_dir: Path) -> float:
-    try:
-        from flamingo_stitcher.pipeline import suggested_pixel_size_um
+def preview_pixel_size(acquisition_dir: Path) -> Tuple[float, str, bool]:
+    """``(pixel_um, how, is_fallback)`` for placing tiles in a preview.
 
-        px = suggested_pixel_size_um(acquisition_dir)
+    ``how`` says where the number came from, in the words the run log uses
+    ('objective 6.20x (SystemMetaData.txt), 2x2 binning (Workflow.txt), sensor
+    6.50 µm'), or why none could be derived. When none can, the configured
+    ``pixel_size_um`` is used and ``is_fallback`` is True: every panel is then
+    scaled by a number that is not this acquisition's, so tiles can gap or
+    overlap. A caller that shows the preview must say so.
+    """
+    from flamingo_stitcher.config_loader import get_stitching_value
+
+    reason = "the metadata has no usable objective magnification"
+    try:
+        from flamingo_stitcher.pipeline import (
+            describe_pixel_basis,
+            pixel_size_basis,
+        )
+
+        basis = pixel_size_basis(acquisition_dir)
+        px = basis.get("pixel_um")
         if px and px > 0:
-            return float(px)
-    except Exception:  # noqa: BLE001
-        pass
-    return 0.406  # legacy default (16×/25.68× objective)
+            return float(px), describe_pixel_basis(basis), False
+        bw, bh = basis.get("binning", (1, 1))
+        if bw != bh:
+            reason = f"camera binning differs between width and height ({bw}x{bh})"
+    except Exception as e:  # noqa: BLE001 - say why instead of guessing silently
+        reason = f"it could not be read ({e})"
+    fallback = float(get_stitching_value("pixel_size_um", default=0.406))
+    return fallback, reason, True
+
+
+def _guess_pixel_size_um(acquisition_dir: Path) -> float:
+    px, how, is_fallback = preview_pixel_size(acquisition_dir)
+    if is_fallback:
+        logger.warning(
+            "Orientation preview: no pixel size for %s (%s); using the configured "
+            "%.4f µm, so tile spacing in the panels may be off.",
+            Path(acquisition_dir).name, how, px,
+        )
+    return px
+
+
+@dataclass
+class PreviewIdentity:
+    """What the orientation preview is about to show, for its header."""
+
+    microscope: Optional[str]
+    orientation: Optional["TileOrientation"]  # what a run would use, or None
+    orientation_source: Optional[str]  # "saved" | "bundled" | None
+    pixel_size_um: float
+    pixel_how: str
+    pixel_is_fallback: bool
+
+
+def preview_identity(acquisition_dir: Path) -> PreviewIdentity:
+    """Microscope, the orientation a run would use, and the pixel size, for one acquisition."""
+    ori, source = resolve_tile_orientation_with_source(acquisition_dir)
+    px, how, fallback = preview_pixel_size(acquisition_dir)
+    return PreviewIdentity(
+        microscope=read_microscope_name(acquisition_dir),
+        orientation=ori,
+        orientation_source=source,
+        pixel_size_um=px,
+        pixel_how=how,
+        pixel_is_fallback=fallback,
+    )
 
 
 def _resize(img: np.ndarray, out_h: int, out_w: int) -> np.ndarray:

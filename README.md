@@ -249,7 +249,12 @@ To pick it — fix it visually, no config editing:
 1. Add your acquisition and click **Discover Tiles**.
 2. Click **Orientation Preview…**. It shows the mosaic under all 8 tile
    orientations (built quickly from the per-tile MIP files) — each panel
-   re-orients *every tile* and re-tiles at the stage grid.
+   re-orients *every tile* and re-tiles at the stage grid. The description above
+   the panels names the microscope and the pixel size the tiles are placed at
+   (with the objective, binning and file it came from; a fallback is flagged in
+   orange). If this microscope already has a saved orientation, that panel and
+   the **Reverse X order** / **Reverse Y order** boxes start selected, so you see
+   what a run would use; if it has none, nothing is selected.
 3. If scattered beads hide the real structure, narrow the **Z projection**
    (e.g. *Bottom 25%*) — structure often lives in part of the stack.
 4. If the tiles are laid out **backwards** (X3 X2 X1 X0 instead of X0 X1 X2 X3),

@@ -64,6 +64,12 @@ jobs:
           # heavy, and only the optional live preview depends on it.
           pip install -e ".[gui,dev,destripe]"
 
+      - name: No undefined names
+        # `gc` and `get_stitching_value` were used without being imported. One
+        # sat in an `except Exception` that substituted a default and one made
+        # every background-zero Preview fail, and 1,600 tests passed throughout.
+        run: ruff check --select F821,F811 src
+
       - name: Qt must really work, not skip
         # A silent skip is what this job exists to prevent, so prove the GUI
         # tests CAN run before trusting a green suite. If QApplication cannot be

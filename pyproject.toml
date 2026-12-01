@@ -90,7 +90,7 @@ deconv = ["RedLionfish"]
 # would not survive PyInstaller bundling.)
 destripe = ["PyWavelets"]
 
-dev = ["pytest", "pytest-cov", "black", "flake8"]
+dev = ["pytest", "pytest-cov", "black", "flake8", "ruff"]
 
 [project.scripts]
 flamingo-stitch = "flamingo_stitcher.__main__:main"

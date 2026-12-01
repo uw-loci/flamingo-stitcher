@@ -190,15 +190,16 @@ def _to_qpixmap(arr01: np.ndarray, max_px: int = _CELL_PX) -> QPixmap:
 class _PreviewBuildThread(QThread):
     """Builds the MIP mosaic + all 8 orientation previews off the UI thread."""
 
-    done = pyqtSignal(object, object, object)  # previews|None, name, preset
+    done = pyqtSignal(object)  # previews
     failed = pyqtSignal(str)
 
     def __init__(
         self, acq_path: Path, z_range=None, reverse_x=False, reverse_y=False,
-        parent=None, channel=None, illum_side=None,
+        parent=None, channel=None, illum_side=None, pixel_size_um=None,
     ) -> None:
         super().__init__(parent)
         self._acq_path = Path(acq_path)
+        self._pixel_size_um = pixel_size_um
         self._z_range = z_range
         self._reverse_x = reverse_x
         self._reverse_y = reverse_y
@@ -207,18 +208,13 @@ class _PreviewBuildThread(QThread):
 
     def run(self) -> None:  # noqa: D401
         try:
-            from flamingo_stitcher.orientation import (
-                orientation_previews,
-                read_microscope_name,
-                resolve_output_orientation,
-            )
+            from flamingo_stitcher.orientation import orientation_previews
 
-            name = read_microscope_name(self._acq_path)
-            preset = resolve_output_orientation(self._acq_path)
             # One mosaic per orientation, each transforming EVERY TILE before
             # placement — so the panels differ in how tiles CONNECT.
             previews = orientation_previews(
                 self._acq_path,
+                pixel_size_um=self._pixel_size_um,
                 z_range=self._z_range,
                 reverse_x=self._reverse_x,
                 reverse_y=self._reverse_y,
@@ -231,7 +227,7 @@ class _PreviewBuildThread(QThread):
                     "files were found in this acquisition."
                 )
                 return
-            self.done.emit(previews, name, preset)
+            self.done.emit(previews)
         except Exception as e:  # noqa: BLE001 - surface any failure to the UI
             self.failed.emit(f"Orientation preview failed: {e}")
 
@@ -260,12 +256,109 @@ class OrientationPreviewDialog(QDialog):
         self._selected_name: Optional[str] = None
         self._microscope_name: Optional[str] = None
         self._radio_group: Optional[QButtonGroup] = None
+        self._identity = self._read_identity()
         self._build_ui()
+        self._preselect_current_orientation()
         # Populate BEFORE the first build so it uses the chosen source rather
         # than silently defaulting to the lowest channel and side.
         self._populate_source_pickers()
+        self._set_header("Building preview from per-tile MIPs\u2026 reading *_MP.tif files.")
         install_wheel_guard(self)
         self._start_build()
+
+    def _read_identity(self):
+        """Microscope, the orientation a run would use, and the pixel size."""
+        try:
+            from flamingo_stitcher.orientation import preview_identity
+
+            identity = preview_identity(self._acq_path)
+            self._microscope_name = identity.microscope
+            return identity
+        except Exception as e:  # noqa: BLE001 - the preview must still open
+            logger.warning(f"Could not read the preview's identity: {e!r}")
+            return None
+
+    def _preselect_current_orientation(self) -> None:
+        """Start on what a run of this data would use, not on nothing.
+
+        A run takes the orientation and tile order saved for the microscope
+        (or the bundled preset). Opening with no panel selected and both
+        'Reverse' boxes cleared drew every panel in the wrong tile order
+        whenever the saved choice reversed an axis.
+        """
+        ident = self._identity
+        ori = ident.orientation if ident else None
+        if ori is None or ori.name not in MosaicOrientation.NAMES:
+            return
+        self._selected_name = ori.name
+        self._reverse_x = bool(ori.reverse_x)
+        self._reverse_y = bool(ori.reverse_y)
+        for cb, on in ((self._rev_x_cb, self._reverse_x), (self._rev_y_cb, self._reverse_y)):
+            cb.blockSignals(True)
+            cb.setChecked(on)
+            cb.blockSignals(False)
+
+    def _set_header(self, status: Optional[str] = None) -> None:
+        """The description above the panels: what is shown, and what to do."""
+        from html import escape
+
+        from flamingo_stitcher.orientation import describe_orientation
+
+        ident = self._identity
+        z_label = (
+            _Z_PRESETS[self._z_combo.currentIndex()][0]
+            if 0 <= self._z_combo.currentIndex() < len(_Z_PRESETS)
+            else "Full stack"
+        )
+        if ident is None:
+            lines = [f"Z: <b>{z_label}</b>"]
+        else:
+            scope = escape(ident.microscope) if ident.microscope else None
+            lines = [
+                f"Microscope: <b>{scope or '(none found in the metadata)'}</b>"
+                f"  \u2022  Z: <b>{z_label}</b>"
+            ]
+            if ident.pixel_is_fallback:
+                lines.append(
+                    f"Pixel size: <b>{ident.pixel_size_um:.4f} \u00b5m</b> "
+                    f"<span style='color:#c60'>(fallback: {escape(ident.pixel_how)}). "
+                    "Tile spacing in the panels may be off.</span>"
+                )
+            else:
+                lines.append(
+                    f"Pixel size: <b>{ident.pixel_size_um:.4f} \u00b5m</b> "
+                    f"({escape(ident.pixel_how)})"
+                )
+            ori = ident.orientation
+            if ori is not None and ori.name:
+                where = {
+                    "saved": f"saved for {scope or 'this microscope'}",
+                    "bundled": f"bundled preset for {scope or 'this microscope'}",
+                }.get(ident.orientation_source, "")
+                lines.append(
+                    "A run of this data will use: <b>"
+                    f"{escape(describe_orientation(ori.name, ori.reverse_x, ori.reverse_y))}"
+                    f"</b> ({where}). It is selected below."
+                )
+            else:
+                lines.append(
+                    f"No orientation is set for {scope or 'this microscope'} yet, so a "
+                    "run would stop. Select the panel below where the tiles connect."
+                )
+        text = "<br>".join(lines)
+        if status:
+            text += f"<br>{status}"
+        else:
+            text += (
+                "<br>Each panel re-orients <b>every tile</b> and re-tiles at the "
+                "stage grid. Select the one where the tissue is <b>continuous across "
+                "the seams</b> (tiles connect), use <b>Reverse X order</b> or "
+                "<b>Reverse Y order</b> if the tiles are laid out backwards, then "
+                "click <b>Use for stitching</b>. Tiles are labeled by grid index "
+                "(for example <b>X0Y0</b>). If scattered beads hide the structure, "
+                "narrow the Z projection."
+            )
+        self._header.setText(text)
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -421,11 +514,11 @@ class OrientationPreviewDialog(QDialog):
         self._rebuild_btn.setEnabled(False)
         self._progress.setVisible(True)
         full = self._z_range is None
-        self._header.setText(
-            "Building preview from per-tile MIPs…"
+        self._set_header(
+            "Building preview from per-tile MIPs\u2026"
             if full
-            else "Building preview — projecting the selected Z range from the "
-            "raw data (this reads image data, so it may take a moment)…"
+            else "Building preview: projecting the selected Z range from the "
+            "raw data (this reads image data, so it may take a moment)\u2026"
         )
         self._thread = _PreviewBuildThread(
             self._acq_path,
@@ -435,6 +528,7 @@ class OrientationPreviewDialog(QDialog):
             self,
             channel=self._channel_combo.currentData(),
             illum_side=self._illum_combo.currentData(),
+            pixel_size_um=self._identity.pixel_size_um if self._identity else None,
         )
         self._thread.done.connect(self._on_done)
         self._thread.failed.connect(self._on_failed)
@@ -452,34 +546,10 @@ class OrientationPreviewDialog(QDialog):
         self._rebuild_btn.setEnabled(True)
         self._header.setText(message)
 
-    def _on_done(
-        self,
-        previews: Dict[str, np.ndarray],
-        name: Optional[str],
-        preset: Optional[str],
-    ) -> None:
+    def _on_done(self, previews: Dict[str, np.ndarray]) -> None:
         self._progress.setVisible(False)
         self._rebuild_btn.setEnabled(True)
-        z_label = (
-            _Z_PRESETS[self._z_combo.currentIndex()][0]
-            if 0 <= self._z_combo.currentIndex() < len(_Z_PRESETS)
-            else "Full stack"
-        )
-        bits = [
-            f"Microscope: <b>{name or '(none found)'}</b>",
-            f"Preset: <b>{preset or '(none)'}</b>",
-            f"Z: <b>{z_label}</b>",
-        ]
-        self._microscope_name = name
-        self._header.setText(
-            "  •  ".join(bits)
-            + "<br>Each panel re-orients <b>every tile</b> and re-tiles at the "
-            "stage grid. Select the one where the tissue is <b>continuous across "
-            "the seams</b> (tiles connect) — use <b>Reverse X/Y order</b> if the "
-            "tiles are laid out backwards — then click <b>Use for stitching</b>. "
-            "Tiles are labelled by grid index (e.g. <b>X0Y0</b>). If scattered "
-            "beads hide the structure, narrow the Z projection."
-        )
+        self._set_header()
         self._clear_grid()
         self._radio_group = QButtonGroup(self)
         self._radio_group.buttonClicked.connect(self._on_radio_selected)
