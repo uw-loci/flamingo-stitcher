@@ -83,7 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="XY pixel size in micrometers (default: derived from the "
         "objective in ScopeSettings.txt or SystemMetaData.txt and the camera "
-        "binning, else 0.406)",
+        "binning; with neither the command stops, there is no built-in value)",
     )
     voxel_group.add_argument(
         "--z-step-um",
@@ -849,9 +849,13 @@ def main():
         )
 
         z_range = tuple(args.preview_z_range) if args.preview_z_range else None
-        previews = orientation_previews(
-            acq_dir, pixel_size_um=args.pixel_size_um, z_range=z_range
-        )
+        try:
+            previews = orientation_previews(
+                acq_dir, pixel_size_um=args.pixel_size_um, z_range=z_range
+            )
+        except ValueError as e:  # no pixel size, or unequal binning
+            print(f"ERROR: {e}", file=sys.stderr)
+            sys.exit(2)
         if not previews:
             print("Could not build an orientation preview (no tiles/MIPs).")
             sys.exit(1)
@@ -880,7 +884,7 @@ def main():
         sys.exit(0 if written else 2)
 
     # Resolve XY pixel size: explicit flag wins, else derive from the
-    # acquisition's objective and camera binning, else the legacy default.
+    # acquisition's objective and camera binning, else stop (no default).
     pixel_size_um = args.pixel_size_um
     if pixel_size_um is None:
         from .pipeline import (
@@ -903,19 +907,20 @@ def main():
                 f"Override with --pixel-size-um."
             )
         else:
-            pixel_size_um = 0.406
             print(
-                "No objective found in ScopeSettings.txt or SystemMetaData.txt; "
-                "using default XY pixel size 0.406 µm. Set --pixel-size-um if "
-                "this is wrong."
+                "ERROR: no objective magnification in ScopeSettings.txt or "
+                "SystemMetaData.txt, so the XY pixel size is unknown. There is no "
+                "default; pass --pixel-size-um.",
+                file=sys.stderr,
             )
+            sys.exit(2)
 
     # Build config
     config = StitchingConfig(
         pixel_size_um=pixel_size_um,
         # No explicit --pixel-size-um → derive per-acquisition from its own
-        # objective (the value above is only a fallback). An explicit flag is a
-        # manual override applied as-is.
+        # objective and binning. An explicit flag is a manual override applied
+        # as-is.
         auto_pixel_size=(args.pixel_size_um is None),
         z_step_um=args.z_step_um,
         frame_width=args.frame_width,

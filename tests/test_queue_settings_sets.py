@@ -231,3 +231,26 @@ def test_solve_tolerance_and_z_spacing_are_not_carried_as_overrides(dialog):
     assert "global_opt_abs_tol" not in overrides
     assert "registration_z_spacing_um" not in overrides
     assert d._solve_tol_spin.value() == pytest.approx(4.0)
+
+
+# --- There is no default pixel size ----------------------------------------------------
+
+
+def test_the_pixel_size_box_starts_not_set_and_a_config_built_from_it_is_auto(dialog):
+    d = dialog
+    assert d._pixel_size_spin.value() == 0
+    assert d._pixel_size_spin.specialValueText() == "not set"
+    cfg = d._build_config()
+    assert cfg.pixel_size_um == 0 and cfg.auto_pixel_size is True
+
+
+def test_the_preflight_stops_a_queue_whose_pixel_size_cannot_be_derived(dialog, monkeypatch):
+    from PyQt5.QtWidgets import QMessageBox
+
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: shown.append(a[2]))
+    d = dialog  # the queued folders are empty: no objective anywhere
+    cfg = d._build_config()
+    assert d._confirm_pixel_size(list(d._queue), cfg) is False
+    assert shown and "no default pixel size" in shown[0]
+    assert "n7_a" in shown[0]

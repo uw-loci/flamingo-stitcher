@@ -522,7 +522,7 @@ def _load_tile_mips(
         tiles = discover_flat_tiles(acquisition_dir)
     if not tiles:
         logger.warning("Orientation preview: no tiles in %s", acquisition_dir)
-        return [], pixel_size_um or 0.406
+        return [], pixel_size_um or 0.0
 
     if pixel_size_um is None:
         pixel_size_um = _guess_pixel_size_um(acquisition_dir)
@@ -1008,18 +1008,15 @@ def _draw_label(canvas: np.ndarray, text: str, cy: int, cx: int, scale: int) -> 
         x += adv * scale
 
 
-def preview_pixel_size(acquisition_dir: Path) -> Tuple[float, str, bool]:
-    """``(pixel_um, how, is_fallback)`` for placing tiles in a preview.
+def preview_pixel_size(acquisition_dir: Path) -> Tuple[Optional[float], str]:
+    """``(pixel_um, how)`` for placing tiles in a preview.
 
     ``how`` says where the number came from, in the words the run log uses
     ('objective 6.20x (SystemMetaData.txt), 2x2 binning (Workflow.txt), sensor
-    6.50 µm'), or why none could be derived. When none can, the configured
-    ``pixel_size_um`` is used and ``is_fallback`` is True: every panel is then
-    scaled by a number that is not this acquisition's, so tiles can gap or
-    overlap. A caller that shows the preview must say so.
+    6.50 µm'). When none can be derived, ``pixel_um`` is None and ``how`` says
+    why. There is no default pixel size: any other number would scale every
+    panel wrongly, so tiles would gap or overlap.
     """
-    from flamingo_stitcher.config_loader import get_stitching_value
-
     reason = "the metadata has no usable objective magnification"
     try:
         from flamingo_stitcher.pipeline import (
@@ -1030,23 +1027,24 @@ def preview_pixel_size(acquisition_dir: Path) -> Tuple[float, str, bool]:
         basis = pixel_size_basis(acquisition_dir)
         px = basis.get("pixel_um")
         if px and px > 0:
-            return float(px), describe_pixel_basis(basis), False
+            return float(px), describe_pixel_basis(basis)
         bw, bh = basis.get("binning", (1, 1))
         if bw != bh:
             reason = f"camera binning differs between width and height ({bw}x{bh})"
-    except Exception as e:  # noqa: BLE001 - say why instead of guessing silently
+    except Exception as e:  # noqa: BLE001 - say why instead of guessing
         reason = f"it could not be read ({e})"
-    fallback = float(get_stitching_value("pixel_size_um", default=0.406))
-    return fallback, reason, True
+    return None, reason
 
 
 def _guess_pixel_size_um(acquisition_dir: Path) -> float:
-    px, how, is_fallback = preview_pixel_size(acquisition_dir)
-    if is_fallback:
-        logger.warning(
-            "Orientation preview: no pixel size for %s (%s); using the configured "
-            "%.4f µm, so tile spacing in the panels may be off.",
-            Path(acquisition_dir).name, how, px,
+    """The acquisition's pixel size; raises ``PixelSizeUnknownError`` if unknown."""
+    px, how = preview_pixel_size(acquisition_dir)
+    if px is None:
+        from flamingo_stitcher.pipeline import PixelSizeUnknownError
+
+        raise PixelSizeUnknownError(
+            f"No XY pixel size for {Path(acquisition_dir).name}: {how}. Pass the "
+            "pixel size explicitly; there is no default."
         )
     return px
 
@@ -1058,22 +1056,20 @@ class PreviewIdentity:
     microscope: Optional[str]
     orientation: Optional["TileOrientation"]  # what a run would use, or None
     orientation_source: Optional[str]  # "saved" | "bundled" | None
-    pixel_size_um: float
+    pixel_size_um: Optional[float]  # None = unknown; pixel_how says why
     pixel_how: str
-    pixel_is_fallback: bool
 
 
 def preview_identity(acquisition_dir: Path) -> PreviewIdentity:
     """Microscope, the orientation a run would use, and the pixel size, for one acquisition."""
     ori, source = resolve_tile_orientation_with_source(acquisition_dir)
-    px, how, fallback = preview_pixel_size(acquisition_dir)
+    px, how = preview_pixel_size(acquisition_dir)
     return PreviewIdentity(
         microscope=read_microscope_name(acquisition_dir),
         orientation=ori,
         orientation_source=source,
         pixel_size_um=px,
         pixel_how=how,
-        pixel_is_fallback=fallback,
     )
 
 

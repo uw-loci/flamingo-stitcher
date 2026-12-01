@@ -75,6 +75,7 @@ def test_cancel_during_preprocess_ends_the_run_and_removes_its_scratch(tmp_path)
     acq = write_synth_acquisition(tmp_path / "acq", grid=(2, 2), n_planes=40,
                                   illum_sides=(0, 1), frame_size=(64, 64))
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.streaming_mode = True
     cfg.skip_registration = False
     cfg.output_format = "ome-tiff"

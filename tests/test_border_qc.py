@@ -194,6 +194,7 @@ def test_end_to_end_flags_injected_seam(tmp_path):
         },
     )
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.downsample_xy = 1
     cfg.downsample_z = 1
     cfg.camera_x_inverted = False
@@ -253,6 +254,8 @@ def test_streaming_qc_reuses_spill_when_registration_skipped(tmp_path):
     assert len(discover_tiles(acq)) == 4
 
     cfg = StitchingConfig.with_yaml_defaults()
+
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.skip_registration = True
     cfg.streaming_mode = True
     cfg.output_format = "ome-tiff"

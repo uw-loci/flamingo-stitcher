@@ -49,11 +49,28 @@ def test_manual_pixel_size_is_left_untouched(tmp_path):
     assert px == 0.406
 
 
-def test_auto_falls_back_when_objective_missing(tmp_path):
+def test_auto_stops_when_the_objective_is_missing(tmp_path):
+    """There is no fallback pixel size: a stale value in the config (another
+    acquisition's, or a leftover) must not be used when none can be derived."""
+    import pytest
+
+    from flamingo_stitcher.pipeline import PixelSizeUnknownError
+
     acq = write_synth_acquisition(tmp_path / "n", grid=(2, 2), pixel_size_um=0.5)
     (acq / "ScopeSettings.txt").unlink()  # no objective to read
-    px = _resolve_pixel(acq, StitchingConfig(pixel_size_um=0.406, auto_pixel_size=True))
-    assert px == 0.406  # keeps the fallback rather than guessing
+    with pytest.raises(PixelSizeUnknownError, match="no XY pixel size"):
+        _resolve_pixel(acq, StitchingConfig(pixel_size_um=0.406, auto_pixel_size=True))
+
+
+def test_a_manual_run_with_no_pixel_size_set_stops(tmp_path):
+    import pytest
+
+    from flamingo_stitcher.pipeline import PixelSizeUnknownError
+
+    assert StitchingConfig().pixel_size_um == 0  # not set: there is no default
+    acq = write_synth_acquisition(tmp_path / "m", grid=(2, 2), pixel_size_um=0.5)
+    with pytest.raises(PixelSizeUnknownError, match="none was set"):
+        _resolve_pixel(acq, StitchingConfig(auto_pixel_size=False))
 
 
 def test_objective_found_when_scopesettings_is_nested(tmp_path):

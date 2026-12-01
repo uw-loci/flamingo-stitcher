@@ -46,6 +46,7 @@ from flamingo_stitcher.pipeline import (  # noqa: E402
 
 def _tiny_config() -> StitchingConfig:
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.skip_registration = True
     cfg.streaming_mode = False  # <- the path under test
     cfg.output_format = "ome-tiff"

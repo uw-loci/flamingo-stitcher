@@ -49,6 +49,7 @@ def test_a_ramp_in_one_side_is_reported_at_every_stage(tmp_path, caplog, streami
     )
     _ramp_side(acq, 1, frame, planes)
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=True, streaming_mode=streaming, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False,
@@ -82,6 +83,7 @@ def test_streaming_logs_the_block_before_registration(tmp_path, caplog):
         pixel_size_um=1.0,
     )
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=False, streaming_mode=True, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False,

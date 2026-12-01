@@ -67,8 +67,11 @@ def main() -> None:
             overlap=cfg_in.get("overlap", 0.15),
         )
         tiles = discover_tiles(acq)
+        from flamingo_stitcher.pipeline import suggested_pixel_size_um
 
         cfg = StitchingConfig.with_yaml_defaults()
+        cfg.auto_pixel_size = True  # from the synthetic acquisition's objective
+        cfg.pixel_size_um = suggested_pixel_size_um(acq)  # the estimate needs it before the run
         cfg.skip_registration = cfg_in.get("skip_registration", True)
         cfg.streaming_mode = cfg_in.get("streaming", True)
         cfg.output_format = cfg_in.get("output_format", "ome-tiff")

@@ -5,7 +5,7 @@ Takes a raw acquisition directory and produces a stitched volume.
 Reuses existing Flamingo parsers for filename/metadata extraction.
 
 Usage:
-    flamingo-stitch /path/to/acquisition --pixel-size-um 0.406
+    flamingo-stitch /path/to/acquisition --output-format ome-tiff
 """
 
 import json
@@ -1653,12 +1653,15 @@ class StitchingConfig:
     """Configuration for the stitching pipeline."""
 
     # Voxel size
-    pixel_size_um: float = 0.406  # XY pixel size in micrometers
-    # When True, ignore ``pixel_size_um`` as anything but a fallback and derive
-    # the XY pixel size per-acquisition from that acquisition's own recorded
-    # objective (ScopeSettings.txt). Lets a batch that mixes objectives stitch
-    # each item at its own scale instead of one value applied to all. A manual
-    # value (auto_pixel_size=False) is an explicit override applied to every item.
+    # XY pixel size in micrometers. 0 means NOT SET: there is no default, and a
+    # run with no pixel size refuses to start (PixelSizeUnknownError).
+    pixel_size_um: float = 0.0
+    # When True, derive the XY pixel size per-acquisition from that acquisition's
+    # own recorded objective and binning (ScopeSettings.txt or SystemMetaData.txt)
+    # and ignore ``pixel_size_um``. Lets a batch that mixes objectives stitch each
+    # item at its own scale. If it cannot be derived the run stops; it never falls
+    # back to ``pixel_size_um``. A manual value (auto_pixel_size=False) is an
+    # explicit override applied to every item.
     auto_pixel_size: bool = False
     # Z step: computed from data if None, otherwise override
     z_step_um: Optional[float] = None
@@ -2504,6 +2507,9 @@ def estimate_memory_usage(
 ) -> Dict[str, float]:
     """Estimate peak memory for in-memory vs streaming stitching modes.
 
+    Raises ``PixelSizeUnknownError`` if the config has no pixel size yet: the
+    estimate scales with it, and there is no default to use instead.
+
     Returns:
         Dict with keys:
             in_memory_gb: estimated peak RAM for in-memory mode
@@ -2511,6 +2517,10 @@ def estimate_memory_usage(
             output_gb: estimated uncompressed output size
             auto_streaming: whether auto-detect would choose streaming
     """
+    if tiles and not config.pixel_size_um > 0:
+        raise PixelSizeUnknownError(
+            "Cannot estimate memory: the XY pixel size is not set."
+        )
     if not tiles:
         return {
             "in_memory_gb": 0.0,
@@ -3375,6 +3385,15 @@ def read_camera_binning(
 
 class NonSquareBinningError(ValueError):
     """The camera binned X and Y differently, so pixels are not square."""
+
+
+class PixelSizeUnknownError(ValueError):
+    """No XY pixel size could be derived and none was set.
+
+    There is no default pixel size: any number used instead of the real one
+    scales every tile wrongly (gaps or overlap) and every measurement made from
+    the result, with nothing in the output to say so.
+    """
 
 
 def read_objective_magnification_metadata(
@@ -5220,7 +5239,7 @@ class StitchingPipeline:
     """End-to-end stitching pipeline for Flamingo T-SPIM data.
 
     Usage:
-        config = StitchingConfig(pixel_size_um=0.406)
+        config = StitchingConfig(auto_pixel_size=True)
         pipeline = StitchingPipeline(config)
         pipeline.run(
             acquisition_dir=Path("/data/20260310_acquisition"),
@@ -6751,6 +6770,28 @@ class StitchingPipeline:
             self.logger.warning(_line)
         return output_path
 
+    def _require_pixel_size(self, acquisition_dir: Path) -> None:
+        """Set ``config.pixel_size_um`` for this acquisition, or raise.
+
+        In auto mode the value comes from the acquisition's own objective and
+        binning, never from what the config already holds. Otherwise the
+        configured value must be a real one. There is no default.
+        """
+        if getattr(self.config, "auto_pixel_size", False):
+            try:
+                suggested = suggested_pixel_size_um(acquisition_dir)
+            except NonSquareBinningError:
+                raise
+            except Exception:  # noqa: BLE001 - treated as not derivable
+                suggested = None
+            self.config.pixel_size_um = round(suggested, 4) if suggested else 0.0
+        if not self.config.pixel_size_um > 0:
+            raise PixelSizeUnknownError(
+                f"Cannot preview {Path(acquisition_dir).name}: there is no XY pixel "
+                f"size (the metadata has no usable objective magnification, or none "
+                f"was set). There is no default; set 'Pixel size (µm)'."
+            )
+
     def run_preview(
         self,
         acquisition_dir: Path,
@@ -6776,6 +6817,11 @@ class StitchingPipeline:
 
         import dask
         import dask.array as da
+
+        # Same rule as a run: derive this acquisition's pixel size in auto mode,
+        # and stop if there is none. The preview used to take whatever the
+        # config held, which is nothing now that there is no default.
+        self._require_pixel_size(Path(acquisition_dir))
 
         # Snapshot fields we mutate so this method has no side effects
         # on the parent config.
@@ -13040,6 +13086,20 @@ class StitchingPipeline:
             basis = pixel_size_basis(acquisition_dir)
             mag = basis["magnification"] if basis["objective_source"] != "microscope_hardware.yaml" else None
             suggested = suggested_pixel_size_um(acquisition_dir)  # raises on unequal binning
+            if getattr(self.config, "auto_pixel_size", False):
+                # Per-entry: this acquisition uses the pixel size implied by ITS
+                # OWN objective and binning, independent of any other queued
+                # item. Never the value the box holds: that is another
+                # acquisition's or a leftover. Not derivable -> 0, refused below.
+                if suggested and suggested > 0:
+                    self.config.pixel_size_um = round(suggested, 4)
+                    self.logger.info(
+                        f"Auto XY pixel size (per-acquisition): "
+                        f"{self.config.pixel_size_um:.4f} µm from "
+                        f"{describe_pixel_basis(basis)}."
+                    )
+                else:
+                    self.config.pixel_size_um = 0.0
             if mag and suggested:
                 self.logger.info(
                     f"Pixel size basis: {describe_pixel_basis(basis)} → effective "
@@ -13065,26 +13125,7 @@ class StitchingPipeline:
                     f"correct objective (or override the XY pixel size) before "
                     f"trusting this stitch."
                 )
-            if getattr(self.config, "auto_pixel_size", False):
-                # Per-entry: this acquisition uses the pixel size implied by ITS
-                # OWN objective, independent of any other queued item.
-                if suggested and suggested > 0:
-                    prev = self.config.pixel_size_um
-                    self.config.pixel_size_um = round(suggested, 4)
-                    self.logger.info(
-                        f"Auto XY pixel size (per-acquisition): "
-                        f"{self.config.pixel_size_um:.4f} µm from "
-                        f"{describe_pixel_basis(basis)} (fallback was {prev:.4f} µm)."
-                    )
-                else:
-                    self.logger.warning(
-                        f"Auto XY pixel size requested but no objective was found "
-                        f"in this acquisition's ScopeSettings.txt or "
-                        f"SystemMetaData.txt; falling back to "
-                        f"{self.config.pixel_size_um:.4f} µm. Set the pixel size "
-                        f"manually if that is wrong."
-                    )
-            elif mag and suggested:
+            if not getattr(self.config, "auto_pixel_size", False) and mag and suggested:
                 cur = self.config.pixel_size_um
                 if cur > 0 and abs(cur - suggested) / suggested > 0.15:
                     self.logger.warning(
@@ -13103,6 +13144,25 @@ class StitchingPipeline:
             raise
         except Exception as e:  # never let diagnostics break a run
             self.logger.debug(f"Objective/pixel-size check skipped: {e}")
+
+        # No pixel size, no stitch. Reached when auto mode could not derive one,
+        # or a manual value is missing; never replaced by a default.
+        if not self.config.pixel_size_um > 0:
+            if getattr(self.config, "auto_pixel_size", False):
+                how = (
+                    "its metadata gives no objective magnification (no "
+                    "ScopeSettings.txt 'Objective lens magnification' and no "
+                    "SystemMetaData.txt 'Magnification' under 'Detection lens')"
+                )
+            else:
+                how = "none was set"
+            msg = (
+                f"Cannot stitch {acquisition_dir.name}: there is no XY pixel size "
+                f"({how}). Enter it in 'Pixel size (µm)' (window) or pass "
+                f"--pixel-size-um (command line)."
+            )
+            self.logger.error(msg)
+            raise PixelSizeUnknownError(msg)
 
         # 2b) Tile-spacing sanity: warn if tiles are stepped farther apart than
         #     one frame covers (blank gaps = missing acquired data). Runs after

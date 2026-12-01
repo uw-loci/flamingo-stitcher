@@ -127,8 +127,8 @@ class DeconvolutionConfig:
 def deconvolve_tile(
     volume: np.ndarray,
     config: DeconvolutionConfig,
-    pixel_size_um: float = 0.406,
-    z_step_um: float = 1.0,
+    pixel_size_um: float,
+    z_step_um: float,
 ) -> np.ndarray:
     """Deconvolve a single tile volume using Richardson-Lucy deconvolution.
 

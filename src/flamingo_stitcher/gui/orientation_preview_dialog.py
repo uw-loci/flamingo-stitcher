@@ -318,11 +318,11 @@ class OrientationPreviewDialog(QDialog):
                 f"Microscope: <b>{scope or '(none found in the metadata)'}</b>"
                 f"  \u2022  Z: <b>{z_label}</b>"
             ]
-            if ident.pixel_is_fallback:
+            if ident.pixel_size_um is None:
                 lines.append(
-                    f"Pixel size: <b>{ident.pixel_size_um:.4f} \u00b5m</b> "
-                    f"<span style='color:#c60'>(fallback: {escape(ident.pixel_how)}). "
-                    "Tile spacing in the panels may be off.</span>"
+                    "Pixel size: <b><span style='color:#c33'>unknown</span></b> "
+                    f"({escape(ident.pixel_how)}). The panels cannot be built "
+                    "without it: there is no default pixel size."
                 )
             else:
                 lines.append(
@@ -510,6 +510,11 @@ class OrientationPreviewDialog(QDialog):
 
     def _start_build(self) -> None:
         if self._thread is not None and self._thread.isRunning():
+            return
+        if self._identity is not None and self._identity.pixel_size_um is None:
+            self._progress.setVisible(False)
+            self._rebuild_btn.setEnabled(False)
+            self._set_header("Nothing to show until the pixel size is known.")
             return
         self._rebuild_btn.setEnabled(False)
         self._progress.setVisible(True)

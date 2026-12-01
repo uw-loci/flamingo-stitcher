@@ -40,6 +40,7 @@ def test_run_preview_completes_on_a_synthetic_acquisition(tmp_path):
         tmp_path / "acq", grid=(2, 2), n_planes=12, frame_size=(48, 48),
         pixel_size_um=pipeline._sensor_pixel_size_um() / 6.2)
     cfg = pipeline.StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True
     cfg.skip_registration = True
     cfg.scratch_dir = str(tmp_path / "scratch")
     cfg.resource_guard_enabled = False
@@ -99,3 +100,42 @@ def test_an_imaris_failure_in_streaming_mode_raises():
     src = inspect.getsource(pipeline.StitchingPipeline)
     assert 'Imaris .ims write failed' in src
     assert src.count('raise RuntimeError(f"Imaris .ims write failed: {e}") from e') == 2
+
+
+# --- no fallback pixel size, anywhere ---------------------------------------------
+
+
+def _acq_without_objective(tmp_path):
+    from _synth_acq import write_synth_acquisition
+
+    acq = write_synth_acquisition(tmp_path / "acq", grid=(2, 2), n_planes=8, frame_size=(48, 48))
+    (acq / "ScopeSettings.txt").unlink()
+    return acq
+
+
+def test_run_preview_stops_when_no_pixel_size_can_be_derived(tmp_path):
+    acq = _acq_without_objective(tmp_path)
+    cfg = pipeline.StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True
+    cfg.pixel_size_um = 0.5  # a leftover from another acquisition must not be used
+    with pytest.raises(pipeline.PixelSizeUnknownError, match="no default"):
+        pipeline.StitchingPipeline(cfg).run_preview(acq)
+
+
+def test_the_command_line_stops_when_no_pixel_size_can_be_derived(tmp_path, monkeypatch, capsys):
+    import flamingo_stitcher.__main__ as cli
+
+    acq = _acq_without_objective(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["flamingo-stitch", str(acq)])
+    with pytest.raises(SystemExit) as e:
+        cli.main()
+    assert e.value.code == 2
+    assert "no default" in capsys.readouterr().err
+
+
+def test_there_is_no_pixel_size_in_the_shipped_yaml_or_config_default():
+    from flamingo_stitcher.config_loader import get_stitching_value
+
+    assert pipeline.StitchingConfig().pixel_size_um == 0
+    assert pipeline.StitchingConfig.with_yaml_defaults().pixel_size_um == 0
+    assert get_stitching_value("pixel_size_um", default=None) is None

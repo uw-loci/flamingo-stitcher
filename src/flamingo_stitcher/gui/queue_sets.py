@@ -216,7 +216,7 @@ class QueueSetsMixin:
             # Values the shared-configuration loader leaves alone on purpose.
             self._set_combo_by_data(self._frame_size_combo, config.frame_width)
             self._setting_pixel_programmatically = True
-            self._pixel_size_spin.setValue(float(config.pixel_size_um))
+            self._pixel_size_spin.setValue(float(config.pixel_size_um or 0.0))
             self._setting_pixel_programmatically = False
             self._pixel_size_user_set = not getattr(config, "auto_pixel_size", True)
             self._setting_z_step_programmatically = True

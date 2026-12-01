@@ -166,6 +166,11 @@ acquisitions.
   log's `Pixel size basis:` line shows each value and its file. Data binned
   differently in X and Y (for example 2×4) is refused with a message, because
   one pixel size cannot describe it.
+- **There is no default pixel size.** If no objective can be read, 'Pixel size
+  (µm)' shows *not set* and stitching stops, with a message naming the
+  acquisitions, until you type a value. The command line stops the same way
+  unless you pass `--pixel-size-um`. A guessed value would scale every tile and
+  every measurement wrongly with nothing in the output to say so.
 - **Pick the right folder.** If you select a parent folder whose acquisitions
   live in a dated subfolder, the app searches down into it — but if it still
   can't find the objective it logs a ⚠ warning and falls back to the current
@@ -458,7 +463,7 @@ CLI:
 
 ```bash
 flamingo-stitch /path/to/acquisition -o /path/to/output \
-    --pixel-size-um 0.406 --output-format ome-zarr-sharded
+    --output-format ome-zarr-sharded    # pixel size is read from the metadata; add --pixel-size-um to override
 flamingo-stitch /path/to/acquisition --dry-run     # list discovered tiles
 flamingo-stitch --help
 ```

@@ -45,7 +45,7 @@ except Exception:
 
 def _pipeline(config=None):
     """A pipeline instance we can call individual methods on."""
-    return StitchingPipeline(config or StitchingConfig())
+    return StitchingPipeline(config or StitchingConfig(auto_pixel_size=True))
 
 
 @unittest.skipUnless(_HAVE, "multiview-stitcher not installed")
@@ -236,6 +236,8 @@ class TestEndToEndWithPerTileZRanges(unittest.TestCase):
             self.assertEqual(depths, [16, 20, 24, 24], "synth data isn't ragged")
 
             cfg = StitchingConfig.with_yaml_defaults()
+
+            cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
             cfg.skip_registration = True
             cfg.streaming_mode = True
             cfg.output_format = "ome-tiff"

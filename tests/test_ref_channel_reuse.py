@@ -45,6 +45,8 @@ class TestRefChannelReuse(unittest.TestCase):
             self.assertEqual(len(discover_tiles(acq)), 4)
 
             cfg = StitchingConfig.with_yaml_defaults()
+
+            cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
             cfg.skip_registration = False  # exercise the ref-channel spill + reuse
             cfg.streaming_mode = True
             cfg.output_format = "ome-tiff"

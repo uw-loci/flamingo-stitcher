@@ -12,18 +12,10 @@
 # ============================================================
 # Voxel size
 # ============================================================
-# XY pixel size in micrometers (effective, after magnification).
-# This is the image-plane pixel size, NOT the raw sensor pixel size.
-# For a 6.5um sensor pixel at 16x objective magnification:
-#   effective_pixel = 6.5 / 16.0 = 0.40625 um
-#
-# NOTE: The microscope_hardware.yaml derives effective_pixel_size_um from
-# the full system magnification (including tube lens factor), which gives
-# ~0.253 um. The value here (0.406) uses only the objective magnification
-# and has been validated on real stitching data. If your stitched data
-# appears the wrong size, check which magnification applies to your raw
-# data files. This value is user-editable in the stitching dialog.
-pixel_size_um: 0.406
+# There is no default XY pixel size. It is derived per acquisition from its
+# recorded objective magnification and camera binning (sensor pixel size x
+# binning / magnification), or set by hand with --pixel-size-um or the
+# 'Pixel size (um)' box. A run with neither stops instead of guessing.
 
 # ============================================================
 # Registration

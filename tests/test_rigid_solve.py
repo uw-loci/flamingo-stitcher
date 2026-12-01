@@ -243,6 +243,7 @@ def _run(tmp_path, transform, caplog):
         output_chunksize={"z": 4, "y": 16, "x": 16}, downsample_xy=1,
         downsample_z=1, tile_orientation="identity", camera_x_inverted=False,
         auto_tile_orientation=False, registration_solve_transform=transform,
+        auto_pixel_size=True,
         registration_z_spacing_um=0.0,
     ).items():
         setattr(cfg, k, v)

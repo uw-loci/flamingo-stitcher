@@ -107,6 +107,7 @@ def test_the_pipeline_writes_it_from_the_microscope_mips(tmp_path, caplog):
         vol = np.fromfile(raw, dtype="<u2").reshape(-1, frame, frame)
         tifffile.imwrite(raw.with_name(raw.stem + "_MP.tif"), vol.max(axis=0))
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=False, streaming_mode=True, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False, reg_channel=1,
@@ -138,6 +139,7 @@ def test_without_microscope_mips_the_map_still_has_an_image(tmp_path, caplog):
     )
     assert not list(acq.rglob("*_MP.tif"))
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=False, streaming_mode=True, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False, reg_channel=1,
@@ -162,7 +164,7 @@ def test_without_microscope_mips_the_map_still_has_an_image(tmp_path, caplog):
 def test_the_projection_is_kept_small():
     from flamingo_stitcher.pipeline import RawTileInfo, StitchingConfig, StitchingPipeline
 
-    pipe = StitchingPipeline(StitchingConfig())
+    pipe = StitchingPipeline(StitchingConfig(auto_pixel_size=True))
     tile = RawTileInfo(folder=Path("/t"), x_mm=0, y_mm=0, z_min_mm=0, z_max_mm=1, n_planes=3)
     vol = np.zeros((3, 1024, 1024), np.uint16)
     vol[1, 500, 500] = 900
@@ -188,6 +190,7 @@ def test_it_can_be_turned_off(tmp_path):
         tmp_path / "acq", grid=(2, 1), overlap=0.25, n_planes=8, frame_size=(48, 48)
     )
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=True, streaming_mode=True, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False,

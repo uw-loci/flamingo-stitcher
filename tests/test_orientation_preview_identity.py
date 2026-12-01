@@ -49,7 +49,6 @@ def test_identity_reports_microscope_and_pixel_size_with_its_basis(acq, saved):
     name = orientation.read_microscope_name(acq)
     assert ident.microscope == name and name
     assert ident.pixel_size_um == pytest.approx(_sensor_pixel_size_um() / 6.2, rel=1e-3)
-    assert not ident.pixel_is_fallback
     assert "objective 6.20x" in ident.pixel_how
 
 
@@ -66,16 +65,19 @@ def test_no_choice_means_none_not_a_guess(acq, saved, monkeypatch):
     assert orientation.resolve_tile_orientation_with_source(acq) == (None, None)
 
 
-def test_an_unreadable_pixel_size_is_reported_as_a_fallback(acq, saved, caplog):
+def _remove_objective(acq):
     for f in list(acq.rglob("ScopeSettings.txt")) + list(acq.rglob("SystemMetaData.txt")):
         f.write_text(re.sub(r"Objective lens magnification.*", "", f.read_text()))
-    px, how, fallback = orientation.preview_pixel_size(acq)
-    assert fallback and px > 0 and "magnification" in how
-    import logging
 
-    with caplog.at_level(logging.WARNING):
+
+def test_an_unreadable_pixel_size_is_unknown_not_guessed(acq, saved):
+    from flamingo_stitcher.pipeline import PixelSizeUnknownError
+
+    _remove_objective(acq)
+    px, how = orientation.preview_pixel_size(acq)
+    assert px is None and "magnification" in how
+    with pytest.raises(PixelSizeUnknownError, match="no default"):
         orientation._guess_pixel_size_um(acq)
-    assert "using the configured" in caplog.text
 
 
 # --- the dialog -------------------------------------------------------------------
@@ -142,4 +144,17 @@ def test_the_header_names_the_microscope_and_pixel_size_before_the_build_ends(qa
         assert orientation.read_microscope_name(acq) in text and "µm" in text
     finally:
         d._thread.wait()
+        d.close()
+
+
+def test_with_no_pixel_size_the_dialog_says_so_and_builds_nothing(qapp, acq, saved):
+    from flamingo_stitcher.gui.orientation_preview_dialog import OrientationPreviewDialog
+
+    _remove_objective(acq)
+    d = OrientationPreviewDialog(acq)
+    try:
+        assert d._thread is None  # no build was started
+        text = d._header.text()
+        assert "unknown" in text and "no default pixel size" in text
+    finally:
         d.close()

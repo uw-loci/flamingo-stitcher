@@ -34,6 +34,7 @@ except Exception:  # pragma: no cover - environment without the optional deps
 
 def _config(**overrides):
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.skip_registration = False
     cfg.streaming_mode = True
     cfg.output_format = "ome-tiff"

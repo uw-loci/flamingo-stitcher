@@ -46,7 +46,7 @@ def test_auto_orientation_uses_bundled_n7_preset(tmp_path, monkeypatch):
     monkeypatch.setattr(orient, "_user_presets_path", lambda: tmp_path / "none.json")
     acq = _named_acq(tmp_path / "n7acq", "n7")
     name, rx, ry = _resolve_orientation(
-        acq, StitchingConfig(auto_tile_orientation=True)
+        acq, StitchingConfig(auto_tile_orientation=True, auto_pixel_size=True)
     )
     assert name == "identity"
     assert rx is True  # per the bundled n7 preset (identity + reverse_x)
@@ -61,7 +61,7 @@ def test_auto_orientation_prefers_user_preset(tmp_path, monkeypatch):
     orient.save_microscope_orientation("n7", "rot180", reverse_x=False, reverse_y=True)
 
     name, rx, ry = _resolve_orientation(
-        acq, StitchingConfig(auto_tile_orientation=True)
+        acq, StitchingConfig(auto_tile_orientation=True, auto_pixel_size=True)
     )
     assert name == "rot180"
     assert rx is False
@@ -74,7 +74,7 @@ def test_unknown_scope_blocks_and_points_to_preview(tmp_path, monkeypatch):
     monkeypatch.setattr(orient, "_user_presets_path", lambda: tmp_path / "none.json")
     acq = _named_acq(tmp_path / "mystery", "totally-unknown-scope")
     with pytest.raises(OrientationUnknownError) as ei:
-        _resolve_orientation(acq, StitchingConfig(auto_tile_orientation=True))
+        _resolve_orientation(acq, StitchingConfig(auto_tile_orientation=True, auto_pixel_size=True))
     assert "totally-unknown-scope" in str(ei.value)
     assert "Orientation Preview" in str(ei.value)
 
@@ -86,7 +86,7 @@ def test_unknown_scope_without_preview_data_warns_about_mips(tmp_path, monkeypat
     monkeypatch.setattr(orient, "has_orientation_preview_data", lambda _p: False)
     acq = _named_acq(tmp_path / "mystery", "nodata-scope")
     with pytest.raises(OrientationUnknownError) as ei:
-        _resolve_orientation(acq, StitchingConfig(auto_tile_orientation=True))
+        _resolve_orientation(acq, StitchingConfig(auto_tile_orientation=True, auto_pixel_size=True))
     assert "MIPs" in str(ei.value)
 
 

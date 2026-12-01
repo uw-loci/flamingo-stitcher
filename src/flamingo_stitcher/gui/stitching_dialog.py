@@ -631,29 +631,26 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         settings_layout.setSpacing(6)
         image_outer.addLayout(settings_layout)
 
-        # Load hardware-derived pixel size default
-        try:
-            from flamingo_stitcher.config_loader import get_hardware_config
-
-            _hw = get_hardware_config()
-            self._default_pixel_um = round(_hw.effective_pixel_size_um, 4)
-        except Exception:
-            self._default_pixel_um = 0.406
+        # There is no default pixel size: 0 means "not set", and a run with no
+        # pixel size (none derived from the acquisition, none typed) stops.
+        self._default_pixel_um = 0.0
 
         # Row 0: Pixel size + Z step
         settings_layout.addWidget(QLabel("Pixel size (\u00b5m):"), 0, 0)
         self._pixel_size_spin = _NoScrollDoubleSpinBox()
         self._pixel_size_spin.setFocusPolicy(Qt.StrongFocus)
-        self._pixel_size_spin.setRange(0.01, 100.0)
+        self._pixel_size_spin.setRange(0.0, 100.0)
         self._pixel_size_spin.setDecimals(3)
+        self._pixel_size_spin.setSpecialValueText("not set")
         self._pixel_size_spin.setValue(self._default_pixel_um)
         self._pixel_size_spin.setSingleStep(0.001)
         self._pixel_size_spin.setToolTip(
-            "Filled in from each acquisition's objective when you press\n"
-            "'Discover Tiles', and each queued acquisition uses its own\n"
-            "value. Type a value only if the objective is not recorded or\n"
-            "the scale is known to be wrong: a typed value applies to\n"
-            "the selected acquisitions."
+            "Filled in from each acquisition's objective and camera binning\n"
+            "when you press 'Discover Tiles', and each queued acquisition\n"
+            "uses its own value. Type a value only if the objective is not\n"
+            "recorded or the scale is known to be wrong: a typed value\n"
+            "applies to the selected acquisitions. 'not set' means none was\n"
+            "found, and stitching stops until you type one."
         )
         settings_layout.addWidget(self._pixel_size_spin, 0, 1)
 
@@ -2491,9 +2488,12 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         # Always record the effective XY pixel size in the LOG (the GUI spinbox
         # shows it, but the log is what gets shared for analysis). This is the
         # value that WILL be used, whatever its source (auto / manual / default).
+        _px = self._pixel_size_spin.value()
         self._log(
-            f"Effective XY pixel size: {self._pixel_size_spin.value():.4f} µm/px "
-            f"(the value stitching will use)"
+            f"Effective XY pixel size: {_px:.4f} µm/px (the value stitching will use)"
+            if _px > 0
+            else "⚠ XY pixel size: not set. Stitching will stop until it is set "
+            "('Pixel size (µm)')."
         )
 
         # Surface the detected frame (AOI) size, especially when it differs from
@@ -2603,13 +2603,14 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         except Exception:  # noqa: BLE001 - a hint must never break the dialog
             ch_str = ", ".join(str(c) for c in channels) if channels else "?"
         px = self._pixel_size_spin.value()
+        px_str = f"{px:.3f} µm" if px > 0 else "not set"
         z = self._z_step_spin.value()
         z_str = f"{z:.3f} µm" if z > 0 else "auto"
 
         self._image_hint.setTextFormat(Qt.RichText)
         self._image_hint.setText(
             f"<b>Detected:</b> frame/ROI <b>{frame_str}</b> · "
-            f"pixel <b>{px:.3f} µm</b> · Z step <b>{z_str}</b> · "
+            f"pixel <b>{px_str}</b> · Z step <b>{z_str}</b> · "
             f"channels <b>{ch_str}</b> · <b>{len(all_tiles)}</b> tiles. "
             "Filled in from the acquisition — change only if you know a value is wrong."
         )
@@ -2665,23 +2666,27 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
             self._logger.debug(f"pixel-size auto-fill skipped: {e}")
             return
         if not suggested:
-            # Objective/pixel size could not be derived. Don't fall back
-            # SILENTLY — an unreported wrong pixel size renders tiles at the
-            # wrong scale (spaced-out "dice") with no clue why. Report the
-            # value that WILL be used and how to fix it.
-            cur = self._pixel_size_spin.value()
+            # Objective/pixel size could not be derived. There is no fallback
+            # value: a wrong pixel size renders tiles at the wrong scale
+            # (spaced-out "dice") with no clue why. Keep a value the user typed;
+            # clear one left over from another acquisition.
             mag = read_objective_magnification(acq)
+            if self._pixel_size_user_set and self._pixel_size_spin.value() > 0:
+                keep = f" Using the value you typed ({self._pixel_size_spin.value():.4f} µm/px)."
+            else:
+                keep = " The pixel size is not set: type it in 'Pixel size (µm)' before stitching."
+                self._setting_pixel_programmatically = True
+                self._pixel_size_spin.setValue(0.0)
+                self._setting_pixel_programmatically = False
             if mag:
                 self._log(
                     f"⚠ Read objective {mag:.2f}× but could not derive a pixel "
-                    f"size; using {cur:.4f} µm/px. Verify the scale."
+                    f"size for '{acq.name}'.{keep}"
                 )
             else:
                 self._log(
                     f"⚠ Could not read the objective magnification for "
-                    f"'{acq.name}' — using XY pixel size {cur:.4f} µm/px "
-                    f"(default/manual, NOT scope-derived). If tiles render spaced "
-                    f"apart, this is likely the cause: check the acquisition has a "
+                    f"'{acq.name}'.{keep} Check the acquisition has a "
                     f"ScopeSettings.txt with 'Objective lens magnification', or "
                     f"(servers from 2026-10 on) a SystemMetaData.txt with "
                     f"'Magnification' under 'Detection lens'."
@@ -2960,6 +2965,8 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
             try:
                 from flamingo_stitcher.pipeline import compute_iso_downsample
 
+                if self._pixel_size_spin.value() <= 0:
+                    raise ValueError("pixel size not set")
                 _, ds_z = compute_iso_downsample(self._pixel_size_spin.value(), z_step)
             except Exception:
                 ds_z = 1
@@ -3304,6 +3311,12 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         ds_xy = self._downsample_xy_combo.currentData()
         ds_z = self._downsample_z_combo.currentData()
 
+        if xy_pixel <= 0.0:
+            self._voxel_readout_label.setText(
+                "Pixel size not set: type it in 'Pixel size (µm)' or discover tiles "
+                "from an acquisition that records its objective"
+            )
+            return
         if z_step <= 0.0:
             native_str = f"Native: {xy_pixel:.3f} × {xy_pixel:.3f} × (Z auto) µm"
             output_str = "Output: discover tiles to preview"
@@ -4438,6 +4451,29 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         # so a single-value-vs-objective prompt doesn't apply — the pipeline
         # handles per-entry scaling. Just note it and proceed.
         if getattr(config, "auto_pixel_size", False):
+            # There is no default to fall back on, so stop before the run (not
+            # partway through the queue) when one cannot be derived.
+            unknown = []
+            for it in pending:
+                try:
+                    px = suggested_pixel_size_um(Path(it["path"]))
+                except Exception:  # noqa: BLE001 - unequal binning etc. also count
+                    px = None
+                if not px:
+                    unknown.append(Path(it["path"]).name)
+            if unknown:
+                QMessageBox.warning(
+                    self,
+                    "XY pixel size unknown",
+                    "No XY pixel size could be worked out for:\n\n  "
+                    + "\n  ".join(unknown[:10])
+                    + ("\n  ..." if len(unknown) > 10 else "")
+                    + "\n\nTheir metadata has no usable objective magnification, "
+                    "or the camera binned width and height differently. There is "
+                    "no default pixel size: type it in 'Pixel size (µm)' and run "
+                    "again.",
+                )
+                return False
             self._log(
                 "XY pixel size: each acquisition will use its own "
                 "objective-derived value (per-entry)."
@@ -6708,7 +6744,6 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         s.setValue("queue_paths", paths)
         s.setValue("output_dir", self._output_dir_edit.text())
         s.setValue("scratch_dir", self._scratch_dir_edit.text())
-        s.setValue("pixel_size", self._pixel_size_spin.value())
         s.setValue("z_step", self._z_step_spin.value())
         s.setValue("downsample_xy", self._downsample_xy_combo.currentData())
         s.setValue("downsample_z", self._downsample_z_combo.currentData())
@@ -6801,11 +6836,11 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         if scratch_dir and Path(scratch_dir).exists():
             self._scratch_dir_edit.setText(scratch_dir)
 
-        pixel_size = s.value("pixel_size", self._default_pixel_um, type=float)
-        # Restoring a persisted value must not count as a manual override —
-        # auto-fill from the acquisition's objective should still win on discover.
+        # The pixel size is not restored: it is derived from each acquisition (or
+        # typed for one run), and a remembered number from another acquisition
+        # would be a default by another name.
         self._setting_pixel_programmatically = True
-        self._pixel_size_spin.setValue(pixel_size)
+        self._pixel_size_spin.setValue(self._default_pixel_um)
         self._setting_pixel_programmatically = False
         self._pixel_size_user_set = False
 
@@ -7059,7 +7094,6 @@ class NativeStitchingDialog(StitchingDialog):
         s.setValue("queue_paths", paths)
         s.setValue("output_dir", self._output_dir_edit.text())
         s.setValue("scratch_dir", self._scratch_dir_edit.text())
-        s.setValue("pixel_size", self._pixel_size_spin.value())
         s.setValue("z_step", self._z_step_spin.value())
         s.setValue("downsample_xy", self._downsample_xy_combo.currentData())
         s.setValue("downsample_z", self._downsample_z_combo.currentData())
@@ -7152,11 +7186,11 @@ class NativeStitchingDialog(StitchingDialog):
         if scratch_dir and Path(scratch_dir).exists():
             self._scratch_dir_edit.setText(scratch_dir)
 
-        pixel_size = s.value("pixel_size", self._default_pixel_um, type=float)
-        # Restoring a persisted value must not count as a manual override —
-        # auto-fill from the acquisition's objective should still win on discover.
+        # The pixel size is not restored: it is derived from each acquisition (or
+        # typed for one run), and a remembered number from another acquisition
+        # would be a default by another name.
         self._setting_pixel_programmatically = True
-        self._pixel_size_spin.setValue(pixel_size)
+        self._pixel_size_spin.setValue(self._default_pixel_um)
         self._setting_pixel_programmatically = False
         self._pixel_size_user_set = False
 

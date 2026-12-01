@@ -32,6 +32,7 @@ except Exception:
 
 def _stitch(acq, out_dir, superblock, overlap_mode):
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     cfg.skip_registration = True  # stage-position fusion → deterministic
     cfg.streaming_mode = True
     cfg.output_format = "ome-tiff"

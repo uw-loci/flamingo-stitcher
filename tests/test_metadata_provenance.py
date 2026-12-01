@@ -52,6 +52,7 @@ class TestMetadataProvenanceEndToEnd(unittest.TestCase):
             )
             out = Path(d) / "out"
             cfg = StitchingConfig.with_yaml_defaults()
+            cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
             cfg.skip_registration = True
             cfg.streaming_mode = True
             cfg.output_format = "ome-tiff"

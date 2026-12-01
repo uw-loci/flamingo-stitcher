@@ -61,7 +61,7 @@ class TestSharedPlanes:
     def _pipe(self):
         from flamingo_stitcher.pipeline import StitchingConfig, StitchingPipeline
 
-        return StitchingPipeline(StitchingConfig())
+        return StitchingPipeline(StitchingConfig(auto_pixel_size=True))
 
     def test_two_bands_at_different_depths_share_only_their_overlap(self):
         pipe = self._pipe()
@@ -112,6 +112,7 @@ def test_a_real_run_logs_both_columns(tmp_path, caplog):
         frame_size=(48, 48), z_texture=True,
     )
     cfg = StitchingConfig.with_yaml_defaults()
+    cfg.auto_pixel_size = True  # derive from the synthetic acquisition's objective
     for k, v in dict(
         skip_registration=False, streaming_mode=True, output_format="ome-tiff",
         resource_guard_enabled=False, flat_field_correction=False, reg_channel=1,

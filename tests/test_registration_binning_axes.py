@@ -343,11 +343,11 @@ class TestTheCliZSpacing:
         return seen.get("config")
 
     def test_spacing_flag(self, monkeypatch, tmp_path):
-        cfg = self._run_config([str(tmp_path), "--reg-z-spacing-um", "0"], monkeypatch)
+        cfg = self._run_config([str(tmp_path), "--pixel-size-um", "0.4", "--reg-z-spacing-um", "0"], monkeypatch)
         assert cfg is not None, "main() exited before building the pipeline"
         assert cfg.registration_z_spacing_um == 0.0
 
     def test_older_z_flag_means_ten_um_per_step(self, monkeypatch, tmp_path):
-        cfg = self._run_config([str(tmp_path), "--reg-binning-z", "1"], monkeypatch)
+        cfg = self._run_config([str(tmp_path), "--pixel-size-um", "0.4", "--reg-binning-z", "1"], monkeypatch)
         assert cfg is not None, "main() exited before building the pipeline"
         assert cfg.registration_z_spacing_um == 10.0
