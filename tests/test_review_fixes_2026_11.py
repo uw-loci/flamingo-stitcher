@@ -139,3 +139,73 @@ def test_there_is_no_pixel_size_in_the_shipped_yaml_or_config_default():
     assert pipeline.StitchingConfig().pixel_size_um == 0
     assert pipeline.StitchingConfig.with_yaml_defaults().pixel_size_um == 0
     assert get_stitching_value("pixel_size_um", default=None) is None
+
+
+# --- the shift limits are switched off (2026-12-02) ---------------------------------
+
+
+def test_a_registration_run_never_applies_a_shift_limit(tmp_path, monkeypatch, caplog):
+    """The pairwise bound and the post-solve clamp dropped four seams that agreed
+    with each other on the 2026-11-30 Ket run. Both stay defined; neither is called."""
+    pytest.importorskip("multiview_stitcher")
+    import logging
+
+    from _synth_acq import write_synth_acquisition
+
+    def boom(*_a, **_k):
+        raise AssertionError("a shift limit was applied")
+
+    monkeypatch.setattr(pipeline.StitchingPipeline, "_pairwise_shift_reject", boom)
+    monkeypatch.setattr(pipeline.StitchingPipeline, "_clamp_registration_shifts", boom)
+
+    acq = write_synth_acquisition(
+        tmp_path / "acq", grid=(2, 2), overlap=0.3, n_planes=16, frame_size=(64, 64),
+        z_step_um=2.0, z_texture=True, tile_xy_offset_px={(1, 1): (3, -2)})
+    cfg = pipeline.StitchingConfig.with_yaml_defaults()
+    for k, v in dict(
+        auto_pixel_size=True, skip_registration=False, streaming_mode=True,
+        output_format="ome-tiff", resource_guard_enabled=False, flat_field_correction=False,
+        reg_channel=1, output_chunksize={"z": 4, "y": 16, "x": 16}, downsample_xy=1,
+        downsample_z=1, tile_orientation="identity", camera_x_inverted=False,
+        auto_tile_orientation=False, registration_z_spacing_um=0.0,
+        # Values that would have been enforced: tiny limits, so a limit that
+        # still applied would have thrown every seam away.
+        max_registration_shift_um=0.5, max_registration_shift_z_um=0.5,
+    ).items():
+        setattr(cfg, k, v)
+    with caplog.at_level(logging.INFO):
+        pipeline.StitchingPipeline(cfg).run(acq, tmp_path / "out")
+    log = caplog.text
+    assert "Shift limits: none" in log
+    assert "Pairwise shift bounds" not in log and "Registration shift clamp" not in log
+    import csv
+
+    rows = list(csv.DictReader((tmp_path / "out" / "registration_seams.csv").open(encoding="utf-8")))
+    assert rows and not [r for r in rows if r.get("status") == "implausible_shift"
+                         and "bound" in (r.get("note") or "")]
+
+
+def test_the_options_tab_grays_out_the_two_limits_and_explains_in_the_tooltip():
+    pytest.importorskip("PyQt5")
+    from PyQt5.QtWidgets import QApplication
+
+    from flamingo_stitcher import scope_profiles
+    from flamingo_stitcher.gui.options_panel import OptionsPanel
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    panel = OptionsPanel()
+    for field in ("max_registration_shift_um", "max_registration_shift_z_um"):
+        spin = panel._spins[field]
+        assert not spin.isEnabled()
+        assert "Switched off" in spin.toolTip()
+    # Every other setting is untouched.
+    live = [t.field for t in scope_profiles.TUNABLES if not t.disabled_reason]
+    assert live and all(panel._spins[f].isEnabled() or
+                        scope_profiles.TUNABLE_BY_FIELD[f].enabled_when for f in live)
+
+
+def test_the_old_command_line_flags_are_still_accepted():
+    from flamingo_stitcher.__main__ import build_parser
+
+    args = build_parser().parse_args(["x", "--max-reg-shift", "10", "--max-reg-shift-z", "20"])
+    assert args.max_reg_shift == 10 and args.max_reg_shift_z == 20

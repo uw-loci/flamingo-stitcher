@@ -261,6 +261,11 @@ class OptionsPanel(QWidget):
             if tunable.suffix:
                 spin.setSuffix(tunable.suffix)
         spin.setToolTip(tunable.help)
+        if tunable.disabled_reason:
+            # A setting with no effect: grayed out, the tooltip is the only
+            # explanation (see the row loop in _build).
+            spin.setEnabled(False)
+            spin.setToolTip(tunable.disabled_reason)
         # Wheel events reach the scroll area unless the box is focused; see
         # install_wheel_guard at the end of _build.
         spin.setFocusPolicy(Qt.StrongFocus)
@@ -274,6 +279,8 @@ class OptionsPanel(QWidget):
         layout = QVBoxLayout(holder)
         layout.setContentsMargins(0, 0, 0, 8)
         layout.addWidget(spin)
+        if tunable.disabled_reason:
+            help_label.setVisible(False)  # the description would describe a live limit
         if tunable.field == "illumination_low_side":
             # This one is not a preference — it is a fact about the instrument,
             # and typing it in backwards is silent (the run keeps the far,
@@ -291,7 +298,11 @@ class OptionsPanel(QWidget):
             measure_btn.clicked.connect(self._on_measure_illumination_side)
             layout.addWidget(measure_btn)
         layout.addWidget(help_label)
-        return QLabel(tunable.label + ":"), holder
+        label = QLabel(tunable.label + ":")
+        if tunable.disabled_reason:
+            label.setEnabled(False)
+            label.setToolTip(tunable.disabled_reason)
+        return label, holder
 
     def _on_measure_illumination_side(self) -> None:
         """Measure which sheet lights the low end, and offer to apply it."""

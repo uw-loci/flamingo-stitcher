@@ -489,8 +489,8 @@ class ReworkedLayoutMixin:
                         take(self._z_refine_range_spin)), n + 1, 0, 1, 3)
         r.addWidget(take(self._reg_z_cost_label), n + 2, 0, 1, 3)
         note = take(self._shift_limits_note)
-        note.setText("Shift limits and seam choice are per microscope: set them on the "
-                     "Options tab ('Maximum lateral correction', 'Maximum axial correction').")
+        note.setText("Shift limits are switched off. Seam choice is per microscope: set it "
+                     "on the Options tab.")
         note.setStyleSheet("color: #666; font-size: 9pt; font-style: italic;")
         r.addWidget(note, n + 3, 0, 1, 3)
         r.setColumnStretch(2, 1)

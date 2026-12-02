@@ -1321,14 +1321,15 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         # microscope and objective on the Options tab only. Two places for one
         # setting meant the saved profile silently replaced what was typed here.
         self._shift_limits_note = QLabel(
-            "Shift limits: set on the Options tab ('Maximum lateral correction', "
-            "'Maximum axial correction')."
+            "Shift limits: switched off. Registration moves a tile as far as its "
+            "seams measure."
         )
         self._shift_limits_note.setWordWrap(True)
         self._shift_limits_note.setToolTip(
-            "How far registration may move a tile is set per microscope and "
-            "objective on the Options tab. Leave both at Auto unless the log's "
-            "'Pairwise shift bounds' line shows real seams being dropped."
+            "Registration no longer limits how far a seam or a tile may move. "
+            "'Maximum lateral correction' and 'Maximum axial correction' on the "
+            "'Options' tab are grayed out because they have no effect. A seam is "
+            "still dropped for low quality or when its cells r is too low."
         )
         reg_layout.addWidget(self._shift_limits_note, 1, 0, 1, 4)
 
@@ -1353,10 +1354,9 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         self._z_refine_range_spin.setToolTip(
             "How far (± µm) 'Refine Z alignment' searches in Z; grayed out\n"
             "unless that box is checked. Default ±40 µm. It never searches\n"
-            "past the Z shift limit ('Maximum axial correction' on the\n"
-            "'Options' tab). A tile whose correction lands at the limit\n"
-            "keeps its first-pass Z (the log counts these). If many do,\n"
-            "raise this and, if needed, 'Maximum axial correction'."
+            "past this range. A tile whose correction lands at the edge of\n"
+            "the range keeps its first-pass Z (the log counts these). If\n"
+            "many do, raise this."
         )
         reg_layout.addWidget(self._z_refine_range_label, 2, 2)
         reg_layout.addWidget(self._z_refine_range_spin, 2, 3)

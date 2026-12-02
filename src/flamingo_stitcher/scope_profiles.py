@@ -73,8 +73,17 @@ class Tunable:
     # (field, value): the control is grayed out unless that other tunable
     # (a bool) has this value, because the setting is not used otherwise.
     enabled_when: Optional[Tuple[str, bool]] = None
+    # Non-empty = the setting currently has no effect: the Options tab grays it
+    # out and shows this as its tooltip (and no other text).
+    disabled_reason: str = ""
 
 
+# Why the two shift-limit settings are grayed out on the Options tab.
+_SHIFT_LIMITS_OFF = (
+    "Switched off: registration no longer limits how far a seam or a tile may "
+    "move, so this setting has no effect. A seam is still dropped for low "
+    "quality or when its cells r is too low."
+)
 # The whitelist. A profile may only carry these, so a stale or hand-edited file
 # can never reach into unrelated pipeline behaviour — and every entry here is
 # something a person can be expected to reason about from the registration
@@ -248,6 +257,7 @@ TUNABLES: Tuple[Tunable, ...] = (
             "0 = Auto: the measured tile overlap width. Set it to how far this stage "
             "can really misplace a tile."
         ),
+        disabled_reason=_SHIFT_LIMITS_OFF,
     ),
     Tunable(
         field="max_registration_shift_z_um",
@@ -266,6 +276,7 @@ TUNABLES: Tuple[Tunable, ...] = (
             "quarter of the stack depth. Set it to how far this stage or focus can "
             "really drift between tiles."
         ),
+        disabled_reason=_SHIFT_LIMITS_OFF,
     ),
     # Intensity adjustment (BigStitcher's parameters and defaults). Used only
     # when the main dialog's "Tile brightness matching" is Measure only or Active.

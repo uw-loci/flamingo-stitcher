@@ -379,7 +379,7 @@ registration report names which gate fired and for which tiles.
 | Minimum share of seams that must register | 50% | Not enough of the mosaic agreed; the whole result falls back to stage positions |
 | Minimum tile structure | 0.15 | A tile has nothing to align on — empty medium, or bright but featureless gel |
 | Seam quality threshold | 0.4 | That seam's correlation was too weak to believe |
-| Maximum lateral / axial correction | auto | A proposed shift was larger than the geometry allows |
+| Maximum lateral / axial correction | switched off | Not applied. These limits dropped four consistent seams on one run (see `docs/stitching-processing-chain.md`), so registration no longer limits how far a seam or tile may move. The settings are grayed out on the Options tab |
 
 Two further limits:
 

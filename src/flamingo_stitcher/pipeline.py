@@ -1730,6 +1730,10 @@ class StitchingConfig:
     # Was 0.2 — too permissive: low-content tiles (background / featureless
     # bright blur) clear a 0.2 correlation with a garbage shift. 0.4 makes those
     # pairs fall back to the stage position instead of being trusted.
+    # SWITCHED OFF 2026-12-02: both shift limits below (max_registration_shift_um
+    # and max_registration_shift_z_um) are no longer read by the pairwise bound or
+    # the post-solve clamp, so changing them has no effect. The fields stay so
+    # saved configurations and profiles still load.
     # Max distance (µm) a tile may be moved from its stage position by
     # registration. multiview-stitcher's phase correlation bounds the shift to
     # the tile SIZE, not the overlap, so a low-content tile can be flung ~a full
@@ -9195,7 +9199,15 @@ class StitchingPipeline:
             reg_logger.setLevel(logging.WARNING)
 
             sink: Dict[str, Any] = {}
-            reject = self._pairwise_shift_reject(tile_data, voxel_size_um)
+            # SWITCHED OFF 2026-12-02: the pairwise shift bound (xy: overlap width,
+            # z: auto 25 um floor) dropped seams before the solve. On the
+            # 2026-11-30 Ket run it dropped four seams that agreed with each
+            # other (Z 25-35 um, cells r 0.59-0.65, among the best in the run)
+            # and left a whole row unconnected. Kept in place, not called:
+            # _pairwise_shift_reject. The cells-r floor below is a quality
+            # check, not a shift limit, and stays.
+            # reject = self._pairwise_shift_reject(tile_data, voxel_size_um)
+            reject = None
             reg_binning = self._effective_registration_binning(
                 tile_data, tiles, extent_um, voxel_size_um=voxel_size_um
             )
@@ -9333,7 +9345,11 @@ class StitchingPipeline:
                 )
                 return [], mvs_io.METADATA_TRANSFORM_KEY
 
-            clamp = self._clamp_registration_shifts(params, tile_data, voxel_size_um)
+            # SWITCHED OFF 2026-12-02 (see the pairwise bound above): the
+            # post-solve clamp reverted tiles whose correction exceeded the same
+            # bounds. Kept in place, not called: _clamp_registration_shifts.
+            # clamp = self._clamp_registration_shifts(params, tile_data, voxel_size_um)
+            clamp = self._unclamped_result(params)
             params = clamp.params
 
             def _placed(shift_params):
@@ -11327,8 +11343,26 @@ class StitchingPipeline:
             f"fusion artifact."
         )
 
+    def _unclamped_result(self, params):
+        """The solve's shifts, untouched, as a `ClampResult` with no bounds.
+
+        Stands in for `_clamp_registration_shifts` while the shift limits are
+        switched off. No records and no bounds, so the report shows no clamp
+        and nothing downstream reads a limit.
+        """
+        self.logger.info(
+            "  Shift limits: none. The pairwise shift bound and the post-solve "
+            "clamp are switched off, so every registered seam is used as measured "
+            "and no tile is moved back toward its neighbors. A seam is still "
+            "dropped for low quality or for cells r below the floor."
+        )
+        return ClampResult(params=list(params), records=[])
+
     def _clamp_registration_shifts(self, params, tile_data, voxel_size_um):
         """Revert corrections registration cannot plausibly have measured.
+
+        NOT CALLED while the shift limits are switched off (2026-12-02); see
+        `_unclamped_result`.
 
         multiview-stitcher's phase correlation bounds a pairwise shift to the
         tile SIZE, not the overlap (see registration.phase_correlation_
@@ -12655,9 +12689,11 @@ class StitchingPipeline:
                         ),
                     )
 
-                params = self._clamp_registration_shifts(
-                    list(params), tile_data, voxel_size_um
-                ).params
+                # SWITCHED OFF 2026-12-02: see the clamp in the main path.
+                # params = self._clamp_registration_shifts(
+                #     list(params), tile_data, voxel_size_um
+                # ).params
+                params = self._unclamped_result(params).params
 
                 params = self._apply_z_snap(params, tile_data, voxel_size_um)
 

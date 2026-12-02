@@ -377,17 +377,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         metavar="UM",
-        help="Max lateral (X/Y) move from the stage position, µm "
-        "(0 = auto: one overlap width)",
+        help="No effect: the shift limits are switched off. Accepted so existing "
+        "commands still run.",
     )
     reg_group.add_argument(
         "--max-reg-shift-z",
         type=float,
         default=None,
         metavar="UM",
-        help="Max axial (Z) move from the stage position, µm (0 = auto). "
-        "Separate from --max-reg-shift: a mosaic tiled only in X/Y has no Z "
-        "overlap to derive a bound from.",
+        help="No effect: the shift limits are switched off. Accepted so existing "
+        "commands still run.",
     )
     reg_group.add_argument(
         "--z-content-crop",
