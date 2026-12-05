@@ -107,7 +107,7 @@ class TestCentreOutEndToEnd(unittest.TestCase):
 
     def test_a_rim_that_cannot_register_still_produces_a_run(self):
         out = self._run(stitching_approach="center_xy")
-        assert (out / "stitch_metadata.json").exists()
+        assert (out / "stitching_configuration.json").exists()
         rows = _rows(out / rr.TILE_CSV_NAME)
         assert len(rows) == 25
 
@@ -136,5 +136,5 @@ class TestCentreOutEndToEnd(unittest.TestCase):
 
     def test_the_default_approach_is_unchanged_by_all_this(self):
         out = self._run(stitching_approach="default")
-        assert (out / "stitch_metadata.json").exists()
+        assert (out / "stitching_configuration.json").exists()
         assert len(_rows(out / rr.TILE_CSV_NAME)) == 25

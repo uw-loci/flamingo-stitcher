@@ -1,7 +1,7 @@
 """Tests for Load Stitching Configuration (share a setup that worked).
 
 Covers the pipeline-side serializer that embeds the config in
-stitch_metadata.json and the GUI-side loader that applies it back, skipping
+stitching_configuration.json and the GUI-side loader that applies it back, skipping
 file-specific / environment-specific fields.
 """
 
@@ -123,7 +123,7 @@ def test_apply_stashes_bg_zero_thresholds_for_replay(dialog):
 
 
 def test_roundtrip_through_metadata_file(dialog, tmp_path):
-    """Serialize a config into a stitch_metadata.json, then load it back."""
+    """Serialize a config into a stitching_configuration.json, then load it back."""
     cfg = dialog._build_config()
     cfg.output_format = "ome-tiff"
     cfg.downsample_xy = 2
@@ -132,7 +132,7 @@ def test_roundtrip_through_metadata_file(dialog, tmp_path):
         "store_path": "stitched.ome.tif",
         "stitching_config": serialize_stitching_config(cfg),
     }
-    meta_path = tmp_path / "stitch_metadata.json"
+    meta_path = tmp_path / "stitching_configuration.json"
     meta_path.write_text(json.dumps(meta))
 
     loaded = json.loads(meta_path.read_text())
@@ -367,7 +367,7 @@ def test_multi_view_settings_are_refused_on_a_single_angle_tab(dialog):
 
 
 def test_the_refusal_is_by_field_not_by_the_files_label(dialog):
-    # A stitch_metadata.json from a multi-view RUN carries no "workflow" key,
+    # A stitching_configuration.json from a multi-view RUN carries no "workflow" key,
     # so trusting the label would let this through.
     dialog._apply_stitching_config({"multiview_fusion": True})
     out = dialog._apply_loaded_overrides(StitchingConfig.with_yaml_defaults())

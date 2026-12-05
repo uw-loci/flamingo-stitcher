@@ -1,4 +1,4 @@
-"""stitch_metadata.json must record which stitcher produced the output.
+"""stitching_configuration.json must record which stitcher produced the output.
 
 The ``"version": 2`` field is the metadata *schema* version — it does NOT
 identify the software. These tests assert the software provenance
@@ -59,7 +59,7 @@ class TestMetadataProvenanceEndToEnd(unittest.TestCase):
             cfg.resource_guard_enabled = False
             StitchingPipeline(cfg).run(acq, out)
 
-            meta = json.loads((out / "stitch_metadata.json").read_text())
+            meta = json.loads((out / "stitching_configuration.json").read_text())
             # Schema version and software version are distinct facts.
             self.assertEqual(meta["version"], 2)
             self.assertEqual(meta["stitcher_version"], FS_VERSION)

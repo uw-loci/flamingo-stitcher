@@ -242,6 +242,6 @@ class TestPipelineApplication:
     def test_the_profile_source_is_recorded_for_provenance(self, tmp_path):
         from flamingo_stitcher.pipeline import SHAREABLE_CONFIG_FIELDS
 
-        # It lands in stitch_metadata.json, so a run's thresholds are traceable
+        # It lands in stitching_configuration.json, so a run's thresholds are traceable
         # to the profile that set them.
         assert "scope_profile_source" in SHAREABLE_CONFIG_FIELDS

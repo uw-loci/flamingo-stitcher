@@ -142,7 +142,7 @@ def test_metadata_flags_partial_coverage(tmp_path):
         tmp_path, [1], {"z": 0.0, "y": 0.0, "x": 0.0}, tiles,
         {"z": 5.0, "y": 0.4, "x": 0.4}, tmp_path,
     )
-    meta = json.loads((tmp_path / "stitch_metadata.json").read_text())
+    meta = json.loads((tmp_path / "stitching_configuration.json").read_text())
     assert meta["version"] == 2                      # reader-compatible
     assert meta["partial_coverage"] is True
     assert meta["illumination_sides"] == [0, 1]
@@ -156,6 +156,6 @@ def test_metadata_full_coverage_not_flagged(tmp_path):
         tmp_path, [1], {"z": 0.0, "y": 0.0, "x": 0.0}, tiles,
         {"z": 5.0, "y": 0.4, "x": 0.4}, tmp_path,
     )
-    meta = json.loads((tmp_path / "stitch_metadata.json").read_text())
+    meta = json.loads((tmp_path / "stitching_configuration.json").read_text())
     assert meta["partial_coverage"] is False
     assert meta["angles_deg"] == [0.0]

@@ -84,7 +84,7 @@ def _stitch(acq, out_dir, split):
     cfg.split_illumination = split
     cfg.output_chunksize = {"z": 4, "y": 16, "x": 16}
     StitchingPipeline(cfg).run(acq, out_dir)
-    meta = json.loads((Path(out_dir) / "stitch_metadata.json").read_text())
+    meta = json.loads((Path(out_dir) / "stitching_configuration.json").read_text())
     tif = next(Path(out_dir).glob("*.ome.tif"))
     with tifffile.TiffFile(str(tif)) as tf:
         arr = tf.series[0].levels[0].asarray()

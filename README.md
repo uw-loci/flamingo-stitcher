@@ -321,20 +321,20 @@ Each acquisition gets its own `..._stitched` folder containing:
 | File | What it is |
 |---|---|
 | `<name>.ome.tif` / `.ome.zarr` / `.ims` | the stitched volume |
-| `stitch_metadata.json` | the record worth keeping. Software version and git hash, voxel size, channels, tile count, every per-tile position, the world frame, and every processing setting the run used |
+| `stitching_configuration.json` | the record worth keeping, and the file to give 'Load Configuration…' to stitch other data the same way. Software version and git hash, voxel size, channels, tile count, every per-tile position, the world frame, and every processing setting the run used |
 | `registration_report.txt` | the human summary — read this first |
 | `registration_report.csv` | one row per tile: the correction applied, in µm |
 | `registration_seams.csv` | one row per expected neighbor pair, and what became of it |
 
 <details>
-<summary>Reports from earlier runs, and the world frame in stitch_metadata.json</summary>
+<summary>Reports from earlier runs, and the world frame in stitching_configuration.json</summary>
 
 Stitching the same acquisition twice with different settings also writes a
 second copy of each report under a name carrying those settings
 (`..._flatfield_registration_report.csv`), so a later run cannot overwrite an
 earlier run's evidence. The plain names always hold the most recent run.
 
-`stitch_metadata.json` carries a `world_frame` block. Read it before converting
+`stitching_configuration.json` carries a `world_frame` block. Read it before converting
 stitched coordinates back to stage coordinates — some acquisitions negate world
 X, so an origin can legitimately be a large negative number, and treating it as
 a stage coordinate places the volume mirrored and displaced.
@@ -347,8 +347,11 @@ Tune a stitch once, then apply exactly that treatment to more datasets — on th
 microscope computer, or on your own laptop.
 
 - **Save Configuration…** writes the current settings to a file.
-- **Load Configuration…** reads one back, or reads the `stitch_metadata.json`
-  from any finished run.
+- **Load Configuration…** reads one back, or reads the
+  `stitching_configuration.json` that every finished run writes in its output
+  folder. A second copy, `<output name>_stitching_configuration.json`, belongs to
+  that one run and is not overwritten by the next. Runs from version 0.14.1 and
+  earlier named this file `stitch_metadata.json`; it still loads.
 
 <details>
 <summary>What a saved configuration carries, and what it leaves out</summary>

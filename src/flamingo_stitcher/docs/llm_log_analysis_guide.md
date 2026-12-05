@@ -32,7 +32,7 @@ selects streaming when the in-memory estimate exceeds ~60% of system RAM.
 | **Register** | Align tiles. **Often skipped** (stage positions only) | `Step 3: Registering …` **or** `Step 3: Skipping registration — using stage positions only`; then `Registration shift clamp: bounds z=… xy=…`, `Registration SKIPPED: measured tile overlap is only …`, `Z refinement: adjusted N/M tiles`, and the whole `REGISTRATION SHIFT REPORT` block |
 | **Border QC** (optional) | Diagnostic pass that flags sharp seams; does not change output | `Running tile-border artifact QC …`, `Border QC: N/M seams flagged` |
 | **Fuse** | Combine overlapping tiles into the output volume; in streaming mode fused into an on-disk `fused.dat` memmap in super-block regions | `Step 4: Fusing channel …`, `Auto super-block: fusing in K×K×K-chunk regions`, `Channel …: shape=… — R super-block region(s)` |
-| **Write** | Stream the fused volume into the chosen output format (+ pyramid) | `Step 6: Writing multi-channel output …`, `Writing pyramidal OME-TIFF: …`, `.ims write complete`, `Releasing Imaris converter (Destroy)…` / `Imaris converter released.`, `Wrote …\stitch_metadata.json` |
+| **Write** | Stream the fused volume into the chosen output format (+ pyramid) | `Step 6: Writing multi-channel output …`, `Writing pyramidal OME-TIFF: …`, `.ims write complete`, `Releasing Imaris converter (Destroy)…` / `Imaris converter released.`, `Wrote …\stitching_configuration.json` |
 | **Done** | Summary + per-phase time breakdown | `=== Pipeline complete …`, `=== Time breakdown ===` |
 
 ## 3. Reading the configuration echo (top of every run)
@@ -148,8 +148,9 @@ bottleneck. Known quirks:
 - **`Write output 0s (0.0%)` is usually wrong.** In streaming mode the final
   OME-TIFF/Zarr write reads back the `fused.dat` memmap; that time is often
   attributed to **Fuse** instead of Write. If the log shows `Writing pyramidal …`
-  at time T1 and `Wrote …stitch_metadata.json` at T2, the real write took T2−T1
+  at time T1 and `Wrote …stitching_configuration.json` at T2, the real write took T2−T1
   even if the breakdown says 0s.
+  (Version 0.14.1 and earlier named this file `stitch_metadata.json`, so older logs say that.)
 - **Fuse dominating (>70%)** on a full-resolution job is expected but points at
   I/O — see [§6](#6-long-run--long-fuse--io-bound).
 
@@ -633,7 +634,7 @@ flat-field / 'Tile brightness matching').
 
 ## 8b. Reading the registration report
 
-Written into the **output folder** (beside `stitch_metadata.json`), not next to
+Written into the **output folder** (beside `stitching_configuration.json`), not next to
 the log, because it describes that store and travels with it. Also echoed into
 the run log in full, so an old log still has it.
 

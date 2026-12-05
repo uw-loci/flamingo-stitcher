@@ -75,7 +75,7 @@ class TestTheReportIsWritten(unittest.TestCase):
         )
         out = _run(acq, self.tmp / "out", _config())
         # Anchored on the metadata file: the report has to travel with the store.
-        assert (out / "stitch_metadata.json").exists()
+        assert (out / "stitching_configuration.json").exists()
         for name in (rr.TILE_CSV_NAME, rr.SEAM_CSV_NAME, rr.TEXT_NAME):
             assert (out / name).exists(), name
 
@@ -124,7 +124,7 @@ class TestTheReportIsWritten(unittest.TestCase):
         out = _run(
             acq, self.tmp / "out", _config(registration_report_enabled=False)
         )
-        assert (out / "stitch_metadata.json").exists()
+        assert (out / "stitching_configuration.json").exists()
         assert not (out / rr.TILE_CSV_NAME).exists()
 
     def test_json_is_written_when_asked_for(self):

@@ -351,7 +351,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
     # Settings that only mean anything on a multi-angle acquisition. Loading
     # them into a single-angle run would silently switch on multi-view fusion,
     # so they are refused rather than applied — by FIELD, not by the file's own
-    # label, because a stitch_metadata.json from a multi-view run carries no
+    # label, because a stitching_configuration.json from a multi-view run carries no
     # label at all.
     _MULTIVIEW_ONLY_FIELDS = frozenset(
         {"multiview_fusion", "rotation_sign", "rotation_center_um"}
@@ -578,7 +578,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         self._load_config_btn = QPushButton("Load Configuration…")
         self._load_config_btn.setToolTip(
             "Loads processing settings from a saved configuration file\n"
-            "or from a finished run's stitch_metadata.json, for example\n"
+            "or from a finished run's stitching_configuration.json, for example\n"
             "a setup that worked on the microscope computer.\n"
             "'Pixel size (µm)', 'Z step (µm)', 'Frame (AOI)', 'Channels',\n"
             "the output and scratch folders, and this computer's memory\n"
@@ -3843,7 +3843,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
     def _on_save_configuration(self):
         """Write the current settings to a shareable configuration file.
 
-        The same block a completed run records in stitch_metadata.json, so
+        The same block a completed run records in stitching_configuration.json, so
         `Load Configuration` reads either without knowing the difference --
         but available before a run has finished, which is what makes a setup
         shareable while it is still being decided.
@@ -3885,7 +3885,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
 
         payload = {
             # Named so a human opening the file knows what it is, and so Load
-            # can tell a configuration from a stitch_metadata.json at a glance.
+            # can tell a configuration from a stitching_configuration.json at a glance.
             "kind": "flamingo-stitcher-configuration",
             "version": __version__,
             # What these settings apply to. "all-workflows" means every
@@ -3930,7 +3930,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
         )
 
     def _on_load_configuration(self):
-        """Load processing settings from a run's stitch_metadata.json (or a
+        """Load processing settings from a run's stitching_configuration.json (or a
         saved configuration file) into the current tab, so a setup that worked
         can be reused / shared. File-specific and environment-specific fields
         are intentionally left alone (Discover re-detects them)."""
@@ -3972,7 +3972,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
                 self,
                 "Not a stitching configuration",
                 "This file doesn't contain stitching settings.\n\n"
-                "Choose a stitch_metadata.json from a completed run (it carries "
+                "Choose a stitching_configuration.json from a completed run (it carries "
                 "the settings used) or a saved configuration file.",
             )
             return
@@ -4203,7 +4203,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
                 # multiview_fusion here would quietly change what the run
                 # PRODUCES, not merely how it is tuned, so it is refused and
                 # said out loud. Checked by field rather than by the file's
-                # label: a stitch_metadata.json from a multi-view run carries no
+                # label: a stitching_configuration.json from a multi-view run carries no
                 # label at all.
                 if value not in (None, False):
                     self._refused_multiview_fields.append(name)

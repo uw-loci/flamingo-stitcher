@@ -286,7 +286,7 @@ registration:
 
   # Write registration_report.csv / registration_seams.csv /
   # registration_report.txt into the output directory, next to
-  # stitch_metadata.json. On by default: registration is the one step whose
+  # stitching_configuration.json. On by default: registration is the one step whose
   # effect is invisible in the output, and the cost is a few kB.
   report: true
   # Machine-readable twin of the text report.

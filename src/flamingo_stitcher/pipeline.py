@@ -207,7 +207,7 @@ _PRIVATE_CONFIG_FIELDS = frozenset(
     {"scratch_dir", "acquisition_dir", "output_dir", "channels"}
 )
 
-# Presentation order, so a stitch_metadata.json diff stays readable. This is
+# Presentation order, so a stitching_configuration.json diff stays readable. This is
 # NOT the gate -- see below.
 _CONFIG_FIELD_ORDER = (
     "illumination_fusion",
@@ -298,7 +298,7 @@ _CONFIG_FIELD_ORDER = (
 
 
 def _shareable_config_fields():
-    """Every StitchingConfig field that belongs in stitch_metadata.json.
+    """Every StitchingConfig field that belongs in stitching_configuration.json.
 
     Computed by SUBTRACTION rather than kept as a whitelist. The whitelist WAS
     the bug: it had to be edited by hand whenever a setting was added, nobody
@@ -310,7 +310,7 @@ def _shareable_config_fields():
     """
     import dataclasses
 
-    # Machine and acquisition fields ARE written -- a stitch_metadata.json is a
+    # Machine and acquisition fields ARE written -- a stitching_configuration.json is a
     # record of what a run did as well as a recipe, and "how many workers, what
     # memory ceiling" is exactly what a slow or dead run gets diagnosed from.
     # The GUI loader refuses to APPLY them; see NON_APPLICABLE_CONFIG_FIELDS.
@@ -361,7 +361,7 @@ def _get_git_version() -> Optional[str]:
 
 
 def stitcher_provenance() -> Dict[str, Any]:
-    """Software-provenance fields for embedding in stitch_metadata.json.
+    """Software-provenance fields for embedding in stitching_configuration.json.
 
     Records the Flamingo Stitcher version, whether this was a frozen (installer)
     or source build, and — for source builds — the git describe string. This is
@@ -2253,7 +2253,7 @@ ISO_DOWNSAMPLE = -1
 _MIN_CHUNK_PX = 64
 
 
-#: Every setting written into stitch_metadata.json's "stitching_config" block,
+#: Every setting written into stitching_configuration.json's "stitching_config" block,
 #: so a run can be reproduced elsewhere. Derived from the dataclass, so a new
 #: setting travels the day it is added -- see :func:`_shareable_config_fields`.
 SHAREABLE_CONFIG_FIELDS = _shareable_config_fields()
@@ -12433,7 +12433,11 @@ class StitchingPipeline:
                 )
 
     def _write_metadata_json(self, output_dir: Path, metadata: dict, basename: str = ""):
-        """Write stitch_metadata.json, and a per-run copy beside it.
+        """Write stitching_configuration.json, and a per-run copy beside it.
+
+        The run's record (version, geometry, tile positions) and its settings in
+        one file, named for what a user does with it: 'Load Configuration…'
+        reads it to stitch other data the same way.
 
         TWO files on purpose. Three stitches of one acquisition into one folder
         produce three differently-named images but shared this single fixed
@@ -12449,19 +12453,23 @@ class StitchingPipeline:
         import json as _json
 
         text = _json.dumps(metadata, indent=2)
-        meta_path = output_dir / "stitch_metadata.json"
+        meta_path = output_dir / "stitching_configuration.json"
         meta_path.write_text(text)
         self.logger.info(f"  Wrote {meta_path}")
 
         stem = str(basename or "").strip().strip("_")
         if stem:
-            per_run = output_dir / f"{stem}_stitch_metadata.json"
+            per_run = output_dir / f"{stem}_stitching_configuration.json"
             if per_run != meta_path:
                 try:
                     per_run.write_text(text)
                     self.logger.info(
                         f"  Wrote {per_run} (kept per-run, so the next stitch "
                         f"into this folder cannot overwrite it)"
+                    )
+                    self.logger.info(
+                        f"  To stitch other data the same way, use "
+                        f"'Load Configuration…' on {per_run.name}"
                     )
                 except Exception as exc:  # noqa: BLE001 - provenance, not the run
                     self.logger.warning(f"  Could not write {per_run}: {exc}")
@@ -12476,7 +12484,7 @@ class StitchingPipeline:
         acquisition_dir: Path,
         basename: str = "stitched",
     ) -> None:
-        """Write stitch_metadata.json v2 for single multi-channel store."""
+        """Write stitching_configuration.json v2 for single multi-channel store."""
         origin_list = [origin_um["z"], origin_um["y"], origin_um["x"]]
 
         # Determine the store filename
@@ -12896,7 +12904,7 @@ class StitchingPipeline:
         voxel_size_um: Dict[str, float],
         acquisition_dir: Path,
     ) -> None:
-        """Write stitch_metadata.json sidecar with world origin per channel."""
+        """Write stitching_configuration.json sidecar with world origin per channel."""
         channels_meta = {}
         for ch_id, (ch_path, origin_um) in results.items():
             channels_meta[str(ch_id)] = {

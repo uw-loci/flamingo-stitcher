@@ -8,7 +8,7 @@ Root cause, in this repo: tile placement can NEGATE world X.
     "x": (-tile_info.x_mm if self.config.reverse_x_tiles else tile_info.x_mm) * 1000.0
 
 A real run over stage X 2.34–8.35 mm was therefore written with
-``origin_um.x = -8350`` — i.e. -(x_max). `stitch_metadata.json` recorded
+``origin_um.x = -8350`` — i.e. -(x_max). `stitching_configuration.json` recorded
 NONE of `reverse_x_tiles`, `reverse_y_tiles` or `tile_orientation`, so a
 consumer had no way to know, and read -8350 as a stage coordinate. It also
 never recorded the acquisition angle anywhere a placement routine would look.

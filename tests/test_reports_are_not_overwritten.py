@@ -8,14 +8,14 @@ left three differently-named TIFFs —
     ..._2048x2048_xy8x_z1x.ome.tif
 
 — and exactly ONE registration_report.csv, one registration_seams.csv, one
-registration_report.txt and one stitch_metadata.json, all describing whichever
+registration_report.txt and one stitching_configuration.json, all describing whichever
 run finished last. The image carried its settings in its name; the evidence did
 not. These files are the only record of how a run placed its tiles, so losing
 them silently is worse than losing the image, which is at least obviously gone.
 
 Every file is now written TWICE: under its documented name, which holds the
 newest run and is what the troubleshooting guide tells people to open, and under
-a per-run name that the next stitch cannot touch. `stitch_metadata.json` must
+a per-run name that the next stitch cannot touch. `stitching_configuration.json` must
 keep its fixed name for a harder reason — Sample View and the pipeline importer
 read it at exactly that path.
 
@@ -92,13 +92,13 @@ class TestStitchMetadataKeepsItsFixedNameAndAlsoSurvives:
         self._pipeline(tmp_path)._write_metadata_json(
             tmp_path, {"version": 2}, "acq_flatfield"
         )
-        assert (tmp_path / "stitch_metadata.json").is_file()
+        assert (tmp_path / "stitching_configuration.json").is_file()
 
     def test_a_per_run_copy_is_written_beside_it(self, tmp_path):
         self._pipeline(tmp_path)._write_metadata_json(
             tmp_path, {"version": 2}, "acq_flatfield"
         )
-        assert (tmp_path / "acq_flatfield_stitch_metadata.json").is_file()
+        assert (tmp_path / "acq_flatfield_stitching_configuration.json").is_file()
 
     def test_a_second_run_leaves_the_first_runs_copy_intact(self, tmp_path):
         pipe = self._pipeline(tmp_path)
@@ -106,13 +106,13 @@ class TestStitchMetadataKeepsItsFixedNameAndAlsoSurvives:
         pipe._write_metadata_json(tmp_path, {"run": "b"}, "acq_xy8x_z1x")
         import json
 
-        a = json.loads((tmp_path / "acq_flatfield_stitch_metadata.json").read_text())
-        b = json.loads((tmp_path / "acq_xy8x_z1x_stitch_metadata.json").read_text())
-        canonical = json.loads((tmp_path / "stitch_metadata.json").read_text())
+        a = json.loads((tmp_path / "acq_flatfield_stitching_configuration.json").read_text())
+        b = json.loads((tmp_path / "acq_xy8x_z1x_stitching_configuration.json").read_text())
+        canonical = json.loads((tmp_path / "stitching_configuration.json").read_text())
         assert a["run"] == "a"
         assert b["run"] == "b"
         assert canonical["run"] == "b", "the fixed name should hold the newest run"
 
     def test_no_basename_writes_only_the_canonical_file(self, tmp_path):
         self._pipeline(tmp_path)._write_metadata_json(tmp_path, {"version": 2}, "")
-        assert [p.name for p in tmp_path.glob("*.json")] == ["stitch_metadata.json"]
+        assert [p.name for p in tmp_path.glob("*.json")] == ["stitching_configuration.json"]
