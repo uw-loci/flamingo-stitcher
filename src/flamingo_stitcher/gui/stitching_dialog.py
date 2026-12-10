@@ -6610,7 +6610,7 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
                 "installed in this build.<br><br>"
                 "Background zeroing still works — set per-channel thresholds "
                 "numerically and run as normal. To enable the live 3-D preview, "
-                'install napari (<code>pip install "flamingo-stitcher[preview]"</code>).',
+                'install napari (<code>pip install "flamingo-stitcher[preview] @ git+https://github.com/uw-loci/flamingo-stitcher.git"</code>).',
             )
             return
 

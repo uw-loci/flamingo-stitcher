@@ -279,7 +279,7 @@ The run **stops** rather than quietly writing un-destriped tiles, so this
 is a hard failure, not a warning you can ignore.
 
 ```
-pip install "flamingo-stitcher[destripe]"
+pip install "flamingo-stitcher[destripe] @ git+https://github.com/uw-loci/flamingo-stitcher.git"
 ```
 
 The stripe filter itself is vendored into the package, so there is
@@ -299,7 +299,7 @@ no-GPU alternative.
 `PyImarisWriter` is Windows-only. Install it with the packaged extra:
 
 ```
-pip install "flamingo-stitcher[imaris]"
+pip install "flamingo-stitcher[imaris] @ git+https://github.com/uw-loci/flamingo-stitcher.git"
 ```
 
 The Imaris entry in the output-format dropdown disables itself whenever

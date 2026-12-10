@@ -131,6 +131,31 @@ jobs:
           path: junit.xml
           if-no-files-found: ignore
 
+  # The oldest Python that pyproject.toml's requires-python allows must be able
+  # to install and start the package; a dependency that drops it fails here, not
+  # on a user's machine.
+  oldest-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # setuptools-scm reads the version from git
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: requires-python names this job's Python as the oldest
+        run: |
+          python - <<'PY'
+          import tomllib
+          floor = tomllib.load(open("pyproject.toml", "rb"))["project"]["requires-python"]
+          assert floor == ">=3.11", f"requires-python is {floor!r}: change this job's python-version to match"
+          PY
+      - name: Install and start
+        run: |
+          python -m pip install ".[gui]"
+          flamingo-stitch --help > /dev/null
+          python -c "import flamingo_stitcher.pipeline, flamingo_stitcher.gui.app; print('ok')"
+
   windows-flush:
     # memmap_flush calls FlushViewOfFile on Windows (the rig) and msync on Linux.
     # The job above runs only on Linux, so the Windows path of that one module

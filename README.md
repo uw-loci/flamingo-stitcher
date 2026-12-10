@@ -19,20 +19,31 @@ If you just want to stitch a dataset, this is all you need.
 **Windows**
 
 1. Go to the [Releases](../../releases) page.
-2. Download the newest **`FlamingoStitcher-Setup-vX.Y.Z.exe`**.
+2. Download the newest **`FlamingoStitcher-Setup-X.Y.Z.exe`** (for example
+   `FlamingoStitcher-Setup-0.14.1.exe`).
 3. Run it. (It's unsigned for now, so Windows SmartScreen may warn — click
    **More info → Run anyway**.)
 4. Launch **Flamingo Stitcher** from the Start menu.
 
 **Linux** (x86_64, with a desktop)
 
+Releases after 0.14.1 include a Linux download. 0.14.1 and earlier are Windows
+only: on Linux, use [the Python install](#for-developers--python-users) until
+the next release.
+
 1. From the [Releases](../../releases) page, download the newest
-   **`FlamingoStitcher-X.Y.Z-linux-x86_64.tar.gz`**.
-2. Unpack it and run the installer in the unpacked folder:
+   **`FlamingoStitcher-X.Y.Z-linux-x86_64.tar.gz`** (capital F and S, with
+   `linux` in the name). The **Source code** archives on the same page,
+   `flamingo-stitcher-X.Y.Z.tar.gz` and `.zip`, are the program's source, not
+   the program.
+2. Unpack it into a new folder and run the installer there:
    ```bash
-   mkdir flamingo-stitcher && tar -xzf FlamingoStitcher-*-linux-x86_64.tar.gz -C flamingo-stitcher
-   cd flamingo-stitcher && ./install.sh
+   mkdir FlamingoStitcher-download
+   tar -xzf FlamingoStitcher-*-linux-x86_64.tar.gz -C FlamingoStitcher-download
+   cd FlamingoStitcher-download && ./install.sh
    ```
+   (The archive has no folder of its own, so it is unpacked into a new one. The
+   download folder can be deleted afterward.)
    It installs for your user only (no administrator rights needed) and adds
    **Flamingo Stitcher** to the applications menu and a `flamingo-stitcher` command.
    `./install.sh --remove` takes it out again.
@@ -212,7 +223,7 @@ acquisitions.
 - **Formats.** OME-Zarr (Fiji compatible) is Zarr v2 + OME-NGFF v0.4; OME-Zarr
   Sharded is Zarr v3 + OME-NGFF v0.5, which only napari and zarr-python 3.x read.
   OME-TIFF writes all channels into one `<name>.ome.tif`. Imaris (.ims) uses
-  PyImarisWriter (Apache 2.0; `pip install "flamingo-stitcher[imaris]"`, Windows
+  PyImarisWriter (Apache 2.0; the `[imaris]` extra of the Python install, Windows
   only), writes block by block so it scales to TB-sized output, and builds its own
   pyramids. It exists because ImarisFileConverter misreads OME-TIFF pyramid
   SubIFDs as extra Z planes and collapses the data into Z = 0; to use the
@@ -454,18 +465,39 @@ To cite the software itself, see `CITATION.cff` in the repository root.
 <summary>Installing with pip, optional backends, deconvolution, the GUI and CLI commands</summary>
 
 ```bash
-pip install "flamingo-stitcher[gui]"        # CLI + GUI (PyQt5, no napari)
-pip install "flamingo-stitcher[gui,preview]" # + napari background-zero preview
+# Python 3.11 or later. Ubuntu 22.04's system Python is 3.10 and will not
+# work; use a conda environment (shown) or another Python 3.11+.
+conda create -n flamingo-stitcher python=3.12
+conda activate flamingo-stitcher
+pip install "flamingo-stitcher[gui] @ git+https://github.com/uw-loci/flamingo-stitcher.git"           # CLI + GUI (PyQt5, no napari)
+pip install "flamingo-stitcher[gui,preview] @ git+https://github.com/uw-loci/flamingo-stitcher.git"   # + napari background-zero preview
 ```
 
-Optional backends:
+On Linux the window also needs Qt's X11 libraries, which the download bundles but
+this route does not (Ubuntu/Debian, needs sudo once):
 
 ```bash
-pip install "flamingo-stitcher[imaris]"    # direct .ims output (Windows only)
-pip install "flamingo-stitcher[destripe]"  # destriping (vendored filter + PyWavelets)
-pip install "flamingo-stitcher[deconv]"    # RedLionfish GPU deconvolution (OpenCL)
+sudo apt install libxcb-xinerama0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+    libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xfixes0 \
+    libxcb-xkb1 libxcb-util1 libegl1
+```
+
+The package is installed from GitHub; it is not on PyPI, so a plain
+`pip install flamingo-stitcher` finds nothing. In a clone, `pip install -e ".[gui]"`
+works too.
+
+Optional backends (same form, with the extra in brackets):
+
+```bash
+pip install "flamingo-stitcher[imaris] @ git+https://github.com/uw-loci/flamingo-stitcher.git"    # direct .ims output (Windows only)
+pip install "flamingo-stitcher[destripe] @ git+https://github.com/uw-loci/flamingo-stitcher.git"  # destriping (vendored filter + PyWavelets)
+pip install "flamingo-stitcher[deconv] @ git+https://github.com/uw-loci/flamingo-stitcher.git"    # RedLionfish GPU deconvolution (OpenCL)
 conda install -c conda-forge pycudadecon   # NVIDIA GPU deconvolution
 ```
+
+Names, since they differ by route: the download and its program are
+`FlamingoStitcher`; the Linux installer adds the command `flamingo-stitcher`; the
+Python install adds the commands `flamingo-stitch` and `flamingo-stitch-gui`.
 
 Deconvolution is Richardson-Lucy, run by pycudadecon (NVIDIA, CUDA) or RedLionfish
 (OpenCL). Its engine, iteration count (default 10) and PSF are set in the
