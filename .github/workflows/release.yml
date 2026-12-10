@@ -1,7 +1,8 @@
-name: Build Windows installer & release
+name: Build installers & release
 
-# Build the frozen Windows GUI and attach the installer to a GitHub Release
-# whenever a v* tag is pushed. Also runnable on demand via the Actions tab.
+# Build the frozen GUI for Windows (installer) and Linux (tarball) and attach both
+# to a GitHub Release whenever a v* tag is pushed. Also runnable on demand via the
+# Actions tab, which builds without publishing.
 on:
   push:
     tags:
@@ -94,12 +95,98 @@ jobs:
           name: FlamingoStitcher-Setup-${{ steps.ver.outputs.version }}
           path: installer/Output/*.exe
 
+
+  build-linux:
+    # The oldest supported runner, so the bundle runs on distributions with an
+    # older C library than the build machine.
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Derive version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="${{ github.event.inputs.version }}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Qt and display libraries
+        # Installed here so PyInstaller copies them into the bundle: the Linux
+        # download then needs none of them on the user's machine.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-xinerama0 libxkbcommon-x11-0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xfixes0 libxcb-xkb1 libxcb-util1 libegl1 xvfb
+
+      - name: Install package + build tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install ".[gui]"
+          pip install pyinstaller
+
+      - name: Freeze GUI with PyInstaller
+        run: pyinstaller --noconfirm installer/flamingo_stitcher.spec
+
+      - name: Smoke test - the bundled app stitches a small acquisition
+        # A module the bundler leaves out fails a stitch, not the build.
+        run: |
+          PYTHONPATH=tests python -c "from pathlib import Path; from _synth_acq import write_synth_acquisition; write_synth_acquisition(Path('smoke/acq'), grid=(2, 2), overlap=0.3, n_planes=16, frame_size=(64, 64), z_step_um=2.0, z_texture=True, pixel_size_um=0.5)"
+          dist/FlamingoStitcher/FlamingoStitcher --smoke-test smoke/acq smoke/out
+
+      - name: Smoke test - the window opens
+        # Still running after 90 s (timeout's exit 124) means it started and stayed up.
+        run: |
+          set +e
+          xvfb-run -a timeout 90 dist/FlamingoStitcher/FlamingoStitcher
+          code=$?
+          echo "exit code $code"
+          test "$code" -eq 124
+
+      - name: Pack the tarball
+        run: installer/linux/build_tarball.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Upload tarball as build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlamingoStitcher-${{ steps.ver.outputs.version }}-linux-x86_64
+          path: dist/*-linux-x86_64.tar.gz
+
+  publish:
+    # The Windows installer is required; the Linux tarball is attached when its
+    # build passed, so a Linux-only failure does not hold back a Windows release.
+    needs: [build-windows, build-linux]
+    if: ${{ always() && github.ref_type == 'tag' && needs.build-windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download the built files
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: The Windows installer is there
+        run: ls artifacts/*/*.exe
+
       - name: Build release notes from the tag message
         # The annotated tag's message body is the curated changelog. It becomes
         # the release notes AND the text the in-app updater shows in its
         # "What's new" box. Falls back to the full tag/commit message if there's
         # no separate body, then to a minimal line so the notes are never empty.
-        if: github.ref_type == 'tag'
         shell: bash
         run: |
           # actions/checkout on a tag push leaves a LIGHTWEIGHT tag locally, so
@@ -115,7 +202,7 @@ jobs:
             BODY=$(git for-each-ref "refs/tags/${GITHUB_REF_NAME}" --format='%(contents)')
           fi
           if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
-            BODY="Flamingo Stitcher ${{ steps.ver.outputs.version }}"
+            BODY="Flamingo Stitcher ${GITHUB_REF_NAME#v}"
           fi
           # Belt-and-suspenders: strip commit trailers that must never surface in
           # user-facing release notes, even if a commit message leaks through.
@@ -124,16 +211,17 @@ jobs:
           echo "Release notes ($(wc -l < RELEASE_NOTES.md) lines):"
           cat RELEASE_NOTES.md
 
-      - name: Attach installer to GitHub Release
-        if: github.ref_type == 'tag'
+      - name: Attach the downloads to the GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: installer/Output/*.exe
+          files: |
+            artifacts/*/*.exe
+            artifacts/*/*.tar.gz
           # Curated tag notes first; GitHub's auto-generated changelog (commit
           # list + compare link) is appended below them.
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           # A tag like v0.14.0b1 or v0.14.0rc1 is a pre-release: the in-app
           # updater reads releases/latest, which never returns one, so people
           # are not offered it until a full release is tagged.

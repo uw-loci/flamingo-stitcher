@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import json
 import os
 
@@ -56,10 +57,29 @@ def test_fetch_parses_release_body(monkeypatch):
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda *a, **k: _FakeResp(payload)
     )
+    monkeypatch.setattr(sys, "platform", "win32")
     info = updater.fetch_latest_release_info("https://api/whatever")
     assert info["latest_version"] == "9.9.9"
     assert "Fixed a seam bug" in info["body"]
     assert info["asset_url"] == "https://example/dl.exe"
+
+
+def test_linux_takes_the_linux_download(monkeypatch):
+    payload = {
+        "tag_name": "v9.9.9",
+        "assets": [
+            {"name": "FlamingoStitcher-Setup-9.9.9.exe", "browser_download_url": "https://example/dl.exe", "size": 1},
+            {
+                "name": "FlamingoStitcher-9.9.9-linux-x86_64.tar.gz",
+                "browser_download_url": "https://example/dl.tar.gz",
+                "size": 2,
+            },
+        ],
+    }
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: _FakeResp(payload))
+    monkeypatch.setattr(sys, "platform", "linux")
+    info = updater.fetch_latest_release_info("https://api/whatever")
+    assert info["asset_url"] == "https://example/dl.tar.gz" and info["asset_size"] == 2
 
 
 def _panel(qapp):

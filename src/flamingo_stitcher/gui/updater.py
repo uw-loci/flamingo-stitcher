@@ -30,6 +30,13 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt5.QtCore import Qt, QThread, QTimer, QUrl, pyqtSignal
+
+from flamingo_stitcher.self_update import (
+    asset_matches,
+    can_update_linux_in_place,
+    frozen_install_dir,
+    install_linux_bundle,
+)
 from PyQt5.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QApplication,
@@ -53,10 +60,7 @@ LATEST_RELEASE_API = (
     f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
 )
 
-# Release installer assets are named ``FlamingoStitcher-Setup-<ver>.exe``
-# (Inno Setup ``OutputBaseFilename`` includes the version), so match by the
-# stable prefix + ``.exe`` suffix rather than a fixed full name.
-_ASSET_PREFIX = "FlamingoStitcher-Setup"
+# Which release download belongs to this platform: self_update.asset_matches.
 
 # Plain colors (this app has no theme manager). Chosen to read on both light
 # and dark Qt palettes.
@@ -78,8 +82,8 @@ _AUTO_CHECK_THROTTLE_S = 60
 
 # 'Install update' tooltip, set at build time and again whenever a run ends.
 _INSTALL_TIP = (
-    "Download the new installer and start it. Flamingo Stitcher then closes "
-    "so the installer can upgrade it. Your settings are kept."
+    "Download the new version and install it. Flamingo Stitcher closes while it "
+    "updates (on Linux it reopens by itself). Your settings are kept."
 )
 _INSTALL_TIP_RUNNING = (
     "Available when the current stitch finishes. Installing closes Flamingo "
@@ -161,7 +165,7 @@ def fetch_latest_release_info(api_url: str) -> dict:
     asset_size: Optional[int] = None
     for asset in data.get("assets") or []:
         name = str(asset.get("name") or "")
-        if name.startswith(_ASSET_PREFIX) and name.endswith(".exe"):
+        if asset_matches(name):
             asset_url = asset.get("browser_download_url") or asset.get("url")
             try:
                 asset_size = int(asset.get("size") or 0) or None
@@ -234,10 +238,14 @@ def _installed_version() -> str:
 
 
 def _can_install_in_place(asset_url: Optional[str]) -> bool:
-    """True only when a one-click install is actually possible: a frozen
-    Windows build with a downloadable installer asset. Dev runs and
-    non-Windows fall back to the release-page link."""
-    return bool(asset_url) and getattr(sys, "frozen", False) and sys.platform == "win32"
+    """True when a one-click update is possible: a packaged Windows build, or a
+    packaged Linux build in a folder this user can write, with a download for
+    this platform. Installs from Python fall back to the release-page link."""
+    if not asset_url or not getattr(sys, "frozen", False):
+        return False
+    if sys.platform == "win32":
+        return True
+    return can_update_linux_in_place(frozen_install_dir())
 
 
 class UpdatePanel(QWidget):
@@ -295,9 +303,9 @@ class UpdatePanel(QWidget):
         layout.addWidget(self._version_label)
 
         blurb = QLabel(
-            "Flamingo Stitcher checks GitHub Releases for newer installers. "
-            "Running a newer installer upgrades your existing copy in place — "
-            "no need to uninstall first; your settings are preserved."
+            "Flamingo Stitcher checks GitHub Releases for newer versions. "
+            "Installing one upgrades your existing copy in place, with no need "
+            "to uninstall first; your settings are preserved."
         )
         blurb.setWordWrap(True)
         blurb.setStyleSheet(f"color:{_C_MUTED};")
@@ -484,7 +492,7 @@ class UpdatePanel(QWidget):
                 f"<span style='color:{_C_WARNING};'>Update available: <b>{latest}</b> "
                 f"(you have {installed}).</span><br>"
                 f"<span style='color:{_C_MUTED};'>Click <b>Install update {latest}</b> "
-                f"to download{size_blurb} and launch the new installer.</span>"
+                f"to download{size_blurb} and install it.</span>"
             )
         else:
             self.btn_install.setVisible(False)
@@ -492,7 +500,7 @@ class UpdatePanel(QWidget):
                 f"<span style='color:{_C_WARNING};'>A newer version is available: <b>{latest}</b> "
                 f"(you have {installed}).</span><br>"
                 f"<a href='{payload.get('html_url', RELEASES_PAGE_URL)}' style='color:{_C_ACCENT};'>"
-                f"Open the release page and download the installer</a>"
+                f"Open the release page to download it</a>"
             )
 
         self.show_badge(latest)
@@ -589,7 +597,7 @@ class UpdatePanel(QWidget):
         body = QLabel(
             f"Flamingo Stitcher <b>{latest_version}</b> is available — you're "
             f"running <b>{installed}</b>.<br><br>"
-            "Click <b>Update now</b> to download and launch the new installer. "
+            "Click <b>Update now</b> to download and install it. "
             "Your settings are preserved."
         )
         body.setWordWrap(True)
@@ -688,7 +696,9 @@ class UpdatePanel(QWidget):
         # Unique temp name per attempt — a stale handle on a fixed name (AV
         # mid-scan, a prior aborted download) would lock the path and the next
         # open() fails with Permission denied.
-        fd, dst_str = tempfile.mkstemp(suffix="-FlamingoStitcher-Setup.exe")
+        linux = sys.platform.startswith("linux")
+        suffix = "-FlamingoStitcher-linux.tar.gz" if linux else "-FlamingoStitcher-Setup.exe"
+        fd, dst_str = tempfile.mkstemp(suffix=suffix)
         os.close(fd)
         dst = Path(dst_str)
 
@@ -764,6 +774,26 @@ class UpdatePanel(QWidget):
                 f"expected size ({self._latest_size} bytes). Try again, or download "
                 f"manually from the Releases page.",
             )
+            return
+
+        if linux:
+            # Swap the new folder in, start it, and quit this copy.
+            try:
+                import subprocess
+
+                new_exe = install_linux_bundle(dst, frozen_install_dir())
+                subprocess.Popen([str(new_exe)], start_new_session=True, close_fds=True)
+            except Exception as e:  # noqa: BLE001
+                QMessageBox.critical(
+                    self,
+                    "Update not installed",
+                    f"Could not install Flamingo Stitcher {version}:\n\n{e}\n\n"
+                    "Your current copy is unchanged. The download is at:\n"
+                    f"{dst}",
+                )
+                return
+            self._safe_unlink(dst)
+            QApplication.quit()
             return
 
         # Launch the installer detached and quit so it can replace files.

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Flamingo Stitcher
+Comment=Stitch Flamingo light-sheet tile acquisitions
+Exec=@EXEC@
+Icon=flamingo-stitcher
+Terminal=false
+Categories=Science;Graphics;

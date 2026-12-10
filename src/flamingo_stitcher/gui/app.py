@@ -79,6 +79,8 @@ def _splash_text(message: str) -> None:
     ``pyi_splash`` only exists inside the frozen build; in dev runs this is a
     no-op. Best-effort — never let splash chrome break startup.
     """
+    if "_PYI_SPLASH_IPC" not in os.environ:  # a build without the splash
+        return
     try:
         import pyi_splash  # type: ignore
 
@@ -89,6 +91,8 @@ def _splash_text(message: str) -> None:
 
 def _splash_close() -> None:
     """Close the bootloader splash once the main window is up (frozen only)."""
+    if "_PYI_SPLASH_IPC" not in os.environ:  # a build without the splash
+        return
     try:
         import pyi_splash  # type: ignore
 
@@ -281,6 +285,10 @@ def main() -> int:
 
     # Re-apply a pending-update badge from a prior session, then run the
     # throttled launch auto-check once the event loop is up.
+    # A Linux update keeps the replaced copy until the next start.
+    from flamingo_stitcher.self_update import frozen_install_dir, remove_previous_installs
+
+    remove_previous_installs(frozen_install_dir())
     update_panel.restore_badge_from_cache()
     QTimer.singleShot(0, update_panel.maybe_auto_check)
 

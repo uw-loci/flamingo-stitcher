@@ -1,12 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for the standalone Flamingo Stitcher GUI (Windows).
+"""PyInstaller spec for the standalone Flamingo Stitcher GUI (Windows and Linux).
 
 Build (from the repo root):
     pyinstaller installer/flamingo_stitcher.spec
 
 Produces a one-folder bundle at ``dist/FlamingoStitcher/`` containing
-``FlamingoStitcher.exe``. The Inno Setup script (installer/installer.iss)
-wraps that folder into a double-click installer.
+``FlamingoStitcher.exe`` (Windows) or ``FlamingoStitcher`` (Linux). On Windows
+the Inno Setup script (installer/installer.iss) wraps that folder into an
+installer; on Linux installer/linux/build_tarball.sh packs it into a tarball.
 
 napari/vispy/matplotlib are deliberately EXCLUDED — the GUI does not need them
 (the optional background-zero preview is disabled when napari is absent).
@@ -93,6 +94,22 @@ for pkg in collect_pkgs:
     except Exception as exc:  # a missing optional pkg should not break the build
         print(f"[spec] collect_all({pkg!r}) skipped: {exc}")
 
+# wasmtime loads its native library by path from wasmtime/<platform>/. On Linux
+# collect_all does not pick up that .so (the Windows .dll does come through), and
+# a Linux build then fails every stitch at the pyramid step. Copy whatever native
+# library the installed wasmtime ships, keeping its folder.
+try:
+    import wasmtime as _wasmtime
+
+    _wt_root = os.path.dirname(_wasmtime.__file__)
+    for _dirpath, _dirs, _files in os.walk(_wt_root):
+        for _f in _files:
+            if _f.endswith((".so", ".dll", ".dylib")):
+                _rel = os.path.relpath(_dirpath, os.path.dirname(_wt_root))
+                binaries.append((os.path.join(_dirpath, _f), _rel))
+except ImportError:
+    print("[spec] wasmtime not installed: pyramid generation will fail in this build")
+
 # Bundle the vendored config YAMLs so config_loader finds them at runtime,
 # plus the pixi manifest for the one-click flat-field environment.
 datas += collect_data_files(
@@ -149,7 +166,16 @@ pyz = PYZ(a.pure)
 # is up, via the runtime `pyi_splash` module. The Tcl/Tk the splash needs is
 # bundled automatically by PyInstaller and is independent of the excluded
 # Python `tkinter` module.
-splash = Splash(
+# The splash needs Tcl/Tk from the build Python. The release runners have it; a
+# Python built without tkinter builds without the splash instead of failing.
+try:
+    import tkinter  # noqa: F401
+    _have_tk = True
+except ImportError:
+    _have_tk = False
+    print("[spec] tkinter not available: building without the startup splash")
+
+splash = None if not _have_tk else Splash(
     os.path.join(ROOT, "src/flamingo_stitcher/gui/splash.png"),
     binaries=a.binaries,
     datas=a.datas,
@@ -163,7 +189,7 @@ splash = Splash(
 exe = EXE(
     pyz,
     a.scripts,
-    splash,  # splash target; in one-folder mode its binaries go in COLLECT
+    *([splash] if splash else []),  # in one-folder mode its binaries go in COLLECT
     [],
     exclude_binaries=True,
     name="FlamingoStitcher",
@@ -172,12 +198,12 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,  # GUI app — no console window
-    icon=os.path.join(ROOT, "src/flamingo_stitcher/gui/flamingo_icon.ico"),
+    icon=os.path.join(ROOT, "src/flamingo_stitcher/gui/flamingo_icon.ico") if os.name == "nt" else None,
 )
 
 coll = COLLECT(
     exe,
-    splash.binaries,
+    *([splash.binaries] if splash else []),
     a.binaries,
     a.datas,
     strip=False,

@@ -50,7 +50,13 @@ def test_the_frozen_entry_point_has_no_command_line():
     CLI becomes reachable on the rig and this constraint changes."""
     src = LAUNCHER.read_text()
     assert "gui.app" in src
-    assert "argv" not in src and "argparse" not in src
+    # The one argument it reads is the release workflow's headless smoke test,
+    # which runs a fixed stitch; it is not the stitching command line.
+    assert "argparse" not in src and "__main__ import" not in src
+    assert [ln.strip() for ln in src.splitlines() if "argv" in ln] == [
+        'if len(sys.argv) > 1 and sys.argv[1] == "--smoke-test":',
+        "sys.exit(smoke_main(sys.argv[2:]))",
+    ]
 
 
 # --------------------------------------------------------------------------

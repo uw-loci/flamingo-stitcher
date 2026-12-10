@@ -10,17 +10,38 @@ so results match (single source of truth, no drift).
 
 ---
 
-## Quick start (Windows, no Python needed)
+## Quick start (Windows or Linux, no Python needed)
 
 If you just want to stitch a dataset, this is all you need.
 
 ### 1. Install
+
+**Windows**
 
 1. Go to the [Releases](../../releases) page.
 2. Download the newest **`FlamingoStitcher-Setup-vX.Y.Z.exe`**.
 3. Run it. (It's unsigned for now, so Windows SmartScreen may warn — click
    **More info → Run anyway**.)
 4. Launch **Flamingo Stitcher** from the Start menu.
+
+**Linux** (x86_64, with a desktop)
+
+1. From the [Releases](../../releases) page, download the newest
+   **`FlamingoStitcher-X.Y.Z-linux-x86_64.tar.gz`**.
+2. Unpack it and run the installer in the unpacked folder:
+   ```bash
+   mkdir flamingo-stitcher && tar -xzf FlamingoStitcher-*-linux-x86_64.tar.gz -C flamingo-stitcher
+   cd flamingo-stitcher && ./install.sh
+   ```
+   It installs for your user only (no administrator rights needed) and adds
+   **Flamingo Stitcher** to the applications menu and a `flamingo-stitcher` command.
+   `./install.sh --remove` takes it out again.
+3. The download includes the libraries the window needs. If it still does not
+   start and mentions the Qt "xcb" plugin, the unpacked `README.txt` lists the
+   system packages to install.
+
+Everything works on Linux except Imaris (`.ims`) output, whose writer exists only
+for Windows. OME-Zarr and OME-TIFF are available, and Imaris opens both.
 
 The app updates itself: the **Updates** tab checks for newer versions on launch and
 offers a one-click install when one exists.
