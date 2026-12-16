@@ -224,6 +224,46 @@ def build_main_window():
     return window, tabs, update_panel
 
 
+def _start_unfinished_run_check(window, log_path: Path) -> None:
+    """Tell the user, once, if the previous run stopped without finishing.
+
+    Runs in a background thread (reading the Windows event log can take a few
+    seconds) and shows a non-modal message when there is something to say.
+    """
+    import threading
+
+    from PyQt5.QtCore import QObject, Qt, pyqtSignal, pyqtSlot
+    from PyQt5.QtWidgets import QMessageBox
+
+    from flamingo_stitcher.unfinished_run import check_last_run
+
+    class _Relay(QObject):
+        """Lives in the window's thread, so ``show`` runs there."""
+
+        found = pyqtSignal(str)
+
+        @pyqtSlot(str)
+        def show(self, text: str) -> None:
+            box = QMessageBox(window)
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Last run did not finish - Flamingo Stitcher")
+            box.setText(text)
+            box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            box.setWindowModality(Qt.NonModal)
+            box.setAttribute(Qt.WA_DeleteOnClose)
+            box.show()
+
+    relay = _Relay(window)
+    relay.found.connect(relay.show)
+
+    def work() -> None:
+        text = check_last_run(log_path.parent, log_path)
+        if text:
+            relay.found.emit(text)
+
+    threading.Thread(target=work, name="unfinished-run-check", daemon=True).start()
+
+
 def main() -> int:
     """Launch the standalone stitching GUI. Returns the Qt exit code."""
     log_path = _setup_logging()
@@ -238,11 +278,12 @@ def main() -> int:
 
         frozen = " (frozen)" if getattr(sys, "frozen", False) else ""
         _log.info(
-            "Flamingo Stitcher %s%s starting — Python %s on %s",
+            "Flamingo Stitcher %s%s starting — Python %s on %s (pid %d)",
             __version__,
             frozen,
             platform.python_version(),
             platform.platform(),
+            os.getpid(),
         )
     except Exception:
         pass
@@ -291,6 +332,9 @@ def main() -> int:
     remove_previous_installs(frozen_install_dir())
     update_panel.restore_badge_from_cache()
     QTimer.singleShot(0, update_panel.maybe_auto_check)
+
+    if log_path:
+        _start_unfinished_run_check(window, log_path)
 
     # If the window's thread stops responding, log every thread's stack (see
     # freeze_watchdog). The timer only fires while the event loop runs, so a

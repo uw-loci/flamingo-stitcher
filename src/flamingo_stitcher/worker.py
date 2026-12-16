@@ -176,6 +176,7 @@ class StitchingWorker(QThread):
             )
 
             if self._cancelled:
+                logger.info("Pipeline cancelled by user.")
                 self.log_message.emit("Pipeline cancelled by user.")
                 self.progress.emit(0, "Cancelled")
             else:
@@ -187,6 +188,9 @@ class StitchingWorker(QThread):
 
             if self._cancelled or isinstance(e, PipelineCancelled):
                 # Cancel stopped the work part-way through a tile: not an error.
+                # Logged too, so the next launch does not report the run as
+                # unfinished.
+                logger.info("Pipeline cancelled by user.")
                 self.log_message.emit("Pipeline cancelled by user.")
                 self.progress.emit(0, "Cancelled")
                 return
