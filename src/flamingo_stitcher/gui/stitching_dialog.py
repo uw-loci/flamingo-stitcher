@@ -4636,6 +4636,9 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
             if not self._confirm_resource_headroom(group, gconfig):
                 return
 
+        if not self._confirm_no_pending_restart():
+            return
+
         # Past every pre-flight: take the one-run lock (another tab may have
         # started while the pre-flight dialogs were open).
         from flamingo_stitcher import run_lock
@@ -4675,6 +4678,41 @@ class StitchingDialog(QueueSetsMixin, ReworkedLayoutMixin, PersistentDialog):
 
         # Start processing
         self._advance_queue()
+
+    def _confirm_no_pending_restart(self) -> bool:
+        """Warn when Windows is waiting to restart. Returns False to not start.
+
+        An unknown answer (the check failed) starts the run without asking.
+        """
+        from flamingo_stitcher import windows_restart
+
+        reasons = windows_restart.pending_restart_reasons()
+        if not reasons:
+            return True
+        self._logger.warning("Windows is waiting to restart: " + "; ".join(reasons))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Windows is waiting to restart - Stitching")
+        box.setText(
+            "Windows is waiting to restart this computer:\n\n"
+            + "\n".join(f"  - {r}" for r in reasons)
+            + "\n\nIt may restart on its own during this run. A restart ends "
+            "the stitch without an error message and leaves its temporary "
+            "files on disk.\n\nFor a long run, restart the computer first, "
+            "then start the run. To keep Windows Update from restarting during "
+            "later runs, use Settings > Windows Update > Pause updates.\n\n"
+            "Start the run anyway?"
+        )
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        if box.exec_() != QMessageBox.Yes:
+            self._log("Not started: Windows is waiting to restart this computer.")
+            return False
+        self._log(
+            "Warning: Windows is waiting to restart this computer and may "
+            "restart during this run."
+        )
+        return True
 
     def _confirm_resource_headroom(self, pending, config) -> bool:
         """Show a popup if any pending item is likely to OOM or run out of
